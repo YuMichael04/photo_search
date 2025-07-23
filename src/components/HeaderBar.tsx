@@ -84,9 +84,18 @@ export const HeaderBar = ({
   };
 
   const handleRemoveAlbumDir = async (dirToRemove: string) => {
-    const newDirs = albumDirs.filter(dir => dir !== dirToRemove);
-    saveAlbumDirs(newDirs);
-    await invoke('clear_path_images', { path: dirToRemove });
+    try {
+      const newDirs = albumDirs.filter(dir => dir !== dirToRemove);
+      saveAlbumDirs(newDirs);
+      await invoke('clear_path_images', { path: dirToRemove });
+    } catch (error) {
+      console.error('删除目录失败:', error);
+      // 如果删除失败，恢复原来的目录列表
+      const savedDirs = localStorage.getItem('albumDirs');
+      if (savedDirs) {
+        setAlbumDirs(JSON.parse(savedDirs));
+      }
+    }
   };
 
   return (
@@ -100,8 +109,6 @@ export const HeaderBar = ({
               <button
                 className="w-3 h-3 rounded-full bg-red-500 hover:bg-red-600 transition-colors duration-150 flex items-center justify-center"
                 onClick={close}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
                 title="关闭"
               >
                 <svg className="w-2 h-2 text-white opacity-0 hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -111,8 +118,6 @@ export const HeaderBar = ({
               <button
                 className="w-3 h-3 rounded-full bg-yellow-500 hover:bg-yellow-600 transition-colors duration-150 flex items-center justify-center"
                 onClick={minimize}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
                 title="最小化"
               >
                 <svg className="w-2 h-2 text-gray-800 opacity-0 hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -122,8 +127,6 @@ export const HeaderBar = ({
               <button
                 className="w-3 h-3 rounded-full bg-green-500 hover:bg-green-600 transition-colors duration-150 flex items-center justify-center"
                 onClick={maximize}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
                 title="最大化"
               >
                 <svg className="w-2 h-2 text-gray-800 opacity-0 hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -315,8 +318,6 @@ export const HeaderBar = ({
               <button
                 className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:bg-base-200 transition-colors duration-150"
                 onClick={minimize}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
                 title="最小化"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -326,8 +327,6 @@ export const HeaderBar = ({
               <button
                 className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:bg-base-200 transition-colors duration-150"
                 onClick={maximize}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
                 title="最大化"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -338,8 +337,6 @@ export const HeaderBar = ({
               <button
                 className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:bg-red-500 hover:text-white transition-colors duration-150"
                 onClick={close}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
                 title="关闭"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

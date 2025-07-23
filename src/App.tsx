@@ -48,10 +48,7 @@ function App() {
 
     setLoading(true);
 
-    // 立即返回 cleanup 逻辑
-    let canceled = false;
     try {
-
       const params: PaginationParams = {
         page: pageNum,
         per_page: PER_PAGE,
@@ -65,13 +62,11 @@ function App() {
       setIsInitialLoad(false);
     } catch (error) {
       console.error('Failed to load images:', error);
-      showNotification('加载图片失败，请重试');
+      showNotification(`加载图片失败: ${error instanceof Error ? error.message : '未知错误'}`);
     } finally {
-      if (!canceled) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
-  }, []);
+  }, [loading]);
 
   const handleScanDirectories = async (directories: string[]) => {
     if (directories.length === 0) return;
@@ -88,7 +83,7 @@ function App() {
       loadImages(1, false);
     } catch (error) {
       console.error('Failed to scan directories:', error);
-      showNotification('扫描目录失败');
+      showNotification(`扫描目录失败: ${error instanceof Error ? error.message : '未知错误'}`);
     } finally {
       setLoading(false);
     }
@@ -104,12 +99,16 @@ function App() {
 
   const searchImg = async (keywords: string) => {
     if (keywords.length <= 0) {
+      // 退出搜索模式，恢复浏览模式
+      setSearchState(false);
+      setHasMore(true);
       await refreshImages();
       return;
     }
 
     console.log("开始搜索")
     setSearchState(true);
+    setHasMore(false); // 搜索模式下禁用无限滚动
     const formData = new URLSearchParams();
     formData.append('keywords', keywords);
 
@@ -123,21 +122,25 @@ function App() {
       });
 
       console.log("搜索状态", resp.status)
+      if (!resp.ok) {
+        throw new Error(`搜索请求失败: ${resp.status} ${resp.statusText}`);
+      }
+      
       const data = await resp.json();
       let list: string[] = [];
       for (const item of data) {
         list.push(item["img"]);
       }
       setImgList(list);
-      setHasMore(false); // 搜索模式下禁用无限滚动
       showNotification(`找到 ${list.length} 张相关图片`);
 
     } catch (err) {
       console.error(err);
       showNotification('搜索失败，请稍后重试');
+      // 出错时恢复浏览模式
+      setSearchState(false);
+      setHasMore(true);
     }
-
-    setSearchState(false);
   };
 
   // 设置IntersectionObserver用于无限滚动 - 只设置一次
@@ -148,16 +151,11 @@ function App() {
     if (observer.current) {
       observer.current.disconnect();
     }
-    let lastTriggered = 0;
+    
     observer.current = new IntersectionObserver(
       (entries) => {
-        const now = Date.now();
-        if (now - lastTriggered < 1000) return;
         const [entry] = entries;
-        console.log("entry", entry, loading, hasMore);
         if (entry.isIntersecting && !loading && hasMore) {
-          // loadingRefState.current = true; // 立即阻止再次触发
-          lastTriggered = now;
           setPage(prev => prev + 1);
         }
       },
@@ -172,7 +170,7 @@ function App() {
     return () => {
       if (observer.current && currentRef) {
         observer.current.unobserve(currentRef);
-      };
+      }
     };
   }, [hasMore, loading]); // 只依赖hasMore和loading，不依赖page
 
@@ -233,17 +231,6 @@ function App() {
         isInitialLoad={isInitialLoad}
         loaderRef={loadingRef}
       />
-
-      {/* {hasMore && !searchState && (
-        <div ref={loadingRef} className="flex justify-center py-4">
-          {loading && (
-            <div className="flex items-center space-x-2">
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-              <span className="text-sm text-base-content/60">加载更多图片...</span>
-            </div>
-          )}
-        </div>
-      )} */}
 
       <Notification
         show={notification.show}
