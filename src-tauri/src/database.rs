@@ -6,7 +6,9 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
     SqlitePool,
 };
-use std::{fs, path::Path, str::FromStr};
+use std::{collections::HashMap, fs, path::Path, str::FromStr};
+
+use crate::model::save_vector_db;
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct ImageRecord {
@@ -22,6 +24,12 @@ pub struct ImageRecord {
     pub thumbnail_data: Option<String>,
     pub full_data: Option<String>,
     pub album_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+pub struct DirSetting {
+    pub id: String,
+    pub file_dir: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -74,6 +82,17 @@ impl Database {
         .execute(&self.pool)
         .await?;
 
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS dir_settings (
+                id TEXT PRIMARY KEY,
+                file_dir TEXT NOT NULL
+            )
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
         // 创建索引优化查询性能
         sqlx::query("CREATE INDEX IF NOT EXISTS idx_images_album_id ON images(album_id)")
             .execute(&self.pool)
@@ -107,6 +126,22 @@ impl Database {
         .bind(image.updated_at.to_rfc3339())
         .bind(&image.thumbnail_data)
         .bind(&image.album_id)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+
+    pub async fn insert_dir(&self, dir: DirSetting) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            r#"
+            INSERT OR REPLACE INTO dir_settings (
+                id, file_dir
+            ) VALUES (?, ?)
+            "#,
+        )
+        .bind(&dir.id)
+        .bind(&dir.file_dir)
         .execute(&self.pool)
         .await?;
 
@@ -201,7 +236,9 @@ impl Database {
         use std::fs;
         use walkdir::WalkDir;
 
-        let mut inserted_count = 0;
+        let all = self.list_all_path().await?;
+        let all_map = all.iter().map(|p| (p, true)).collect::<HashMap<_, _>>();
+        let mut increment: Vec<String> = vec![];
 
         for dir_path in directories {
             let path = Path::new(&dir_path);
@@ -212,6 +249,10 @@ impl Database {
             for entry in WalkDir::new(path) {
                 if let Ok(entry) = entry {
                     let path = entry.path();
+
+                    if all_map.contains_key(&path.to_string_lossy().to_string()) {
+                        continue;
+                    }
 
                     if path.is_file() && is_image_file(path) {
                         let file_size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
@@ -237,7 +278,10 @@ impl Database {
 
                         if let Ok(_) = fs::exists(path) {
                             let image = ImageRecord {
-                                id: uuid::Uuid::new_v4().to_string(),
+                                id: format!(
+                                    "{:x}",
+                                    md5::compute(path.to_string_lossy().as_bytes())
+                                ),
                                 file_path: path.to_string_lossy().to_string(),
                                 file_name,
                                 file_size,
@@ -252,14 +296,22 @@ impl Database {
                             };
 
                             self.insert_image(image).await?;
-                            inserted_count += 1;
+                            increment.push(path.to_string_lossy().to_string());
                         }
                     }
                 }
             }
         }
 
-        Ok(inserted_count)
+        let total = increment.len();
+
+        if increment.len() > 0 {
+            tokio::task::spawn_blocking(move || {
+                save_vector_db(increment);
+            });
+        }
+
+        Ok(total)
     }
 
     pub async fn get_total_count(&self) -> Result<i64, sqlx::Error> {
@@ -269,9 +321,31 @@ impl Database {
         Ok(count)
     }
 
+    pub async fn list_all_path(&self) -> Result<Vec<String>, sqlx::Error> {
+        let dirs: Vec<String> = sqlx::query_scalar("SELECT file_path FROM images")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(dirs)
+    }
+
+    pub async fn list_dir_settings(&self) -> Result<Vec<String>, sqlx::Error> {
+        let dirs: Vec<String> = sqlx::query_scalar("SELECT file_dir FROM dir_settings")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(dirs)
+    }
+
     pub async fn clear_all_images(&self, path: &str) -> Result<(), sqlx::Error> {
-        sqlx::query("DELETE FROM images WHERE file_path LIKE '%?'")
-            .bind(path)
+        sqlx::query("DELETE FROM images WHERE file_path LIKE ?")
+            .bind(format!("{}%", path))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_dir(&self, path: &str) -> Result<(), sqlx::Error> {
+        sqlx::query("DELETE FROM dir_settings WHERE file_dir LIKE ?")
+            .bind(format!("{}%", path))
             .execute(&self.pool)
             .await?;
         Ok(())

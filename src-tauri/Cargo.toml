@@ -16,6 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+pyo3-build-config = { version = "0.25.1", features = ["resolve-config"] }
 
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api", "protocol-asset"] }
@@ -35,7 +36,6 @@ chrono = { version = "0.4", features = ["serde"] }
 lazy_static = "1.4.0"
 directories = "5"
 tauri-plugin-shell = "2"
-mistralrs = { git = "https://github.com/EricLBuehler/mistral.rs.git" }
 anyhow = "1.0.98"
 image = { version = "0.25.6", default-features = false, features = [
     'bmp',
@@ -61,3 +61,7 @@ reqwest = { version = "0.12.19", default-features = false, features = [
     "macos-system-configuration",
 ] }
 pyo3 = { version = "0.25.1", features = ["auto-initialize"] }
+tauri-plugin-devtools = "2.0.0"
+md5 = "0.8.0"
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }

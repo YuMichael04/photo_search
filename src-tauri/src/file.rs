@@ -15,57 +15,44 @@ pub struct PaginationParams {
 lazy_static::lazy_static! {
     static ref DB: Arc<Mutex<Option<Database>>> = Arc::new(Mutex::new(None));
     static ref ALBUM_DIRS: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::new(Mutex::new(HashMap::new()));
-    static ref HAS_SCANNED: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
+}
+
+async fn get_db() -> Result<Database, String> {
+    let mut db_guard = DB.lock().await;
+    if db_guard.is_none() {
+        *db_guard = Some(
+            Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
+                .await
+                .map_err(|e| format!("Database connection error: {}", e))?,
+        );
+    }
+    Ok(db_guard.as_ref().unwrap().clone())
 }
 
 #[tauri::command]
 pub async fn get_images_paginated(params: PaginationParams) -> Result<PaginatedResponse, String> {
-    let db = {
-        let mut db_guard = DB.lock().await;
-        if db_guard.is_none() {
-            *db_guard = Some(
-                Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-                    .await
-                    .map_err(|e| format!("Database connection error: {}", e))?,
-            );
-        }
-        db_guard.as_ref().unwrap().clone()
-    };
-
-    db.get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
-        .await
-        .map_err(|e| format!("Query error: {}", e))
+    match get_db().await {
+        Ok(db) => {
+            db.get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
+            .await
+            .map_err(|e| format!("Query error: {}", e))
+        },
+        Err(e) => Err(e)
+    }
 }
 
 #[tauri::command]
 pub async fn scan_directories(directories: Vec<String>) -> Result<usize, String> {
-    // 检查是否已经扫描过
-    let has_scanned = {
-        let scanned = HAS_SCANNED.lock().await;
-        *scanned
-    };
+    let db = get_db().await?;
 
-    // 检查目录是否已设置
-    let existing_dirs = {
-        let album_dirs = ALBUM_DIRS.lock().await;
-        album_dirs.get("default").cloned().unwrap_or_else(|| vec![])
-    };
+    let existing_dirs = db.list_dir_settings()
+        .await
+        .map_err(|e| format!("List directories error: {}", e))?;
 
     // 如果已经扫描过且目录相同，则跳过扫描
-    if has_scanned && !existing_dirs.is_empty() && directories == existing_dirs {
+    if !existing_dirs.is_empty() && directories == existing_dirs {
+        
         // 返回现有图片数量
-        let db = {
-            let mut db_guard = DB.lock().await;
-            if db_guard.is_none() {
-                *db_guard = Some(
-                    Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-                        .await
-                        .map_err(|e| format!("Database connection error: {}", e))?,
-                );
-            }
-            db_guard.as_ref().unwrap().clone()
-        };
-
         return db
             .get_total_count()
             .await
@@ -73,58 +60,17 @@ pub async fn scan_directories(directories: Vec<String>) -> Result<usize, String>
             .map_err(|e| format!("Count error: {}", e));
     }
 
-    let db = {
-        let mut db_guard = DB.lock().await;
-        if db_guard.is_none() {
-            *db_guard = Some(
-                Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-                    .await
-                    .map_err(|e| format!("Database connection error: {}", e))?,
-            );
-        }
-        db_guard.as_ref().unwrap().clone()
-    };
-
-    // 保存目录到本地存储
-    {
-        let mut album_dirs = ALBUM_DIRS.lock().await;
-        album_dirs.insert("default".to_string(), directories.clone());
-    }
-
-    // 清空现有图片并重新扫描
-    for directory in &directories {
-        db.clear_all_images(directory)
-            .await
-            .map_err(|e| format!("Clear error: {}", e))?;
-    }
-
     let count = db
         .scan_and_store_images(directories)
         .await
         .map_err(|e| format!("Scan error: {}", e))?;
-
-    // 标记为已扫描
-    {
-        let mut scanned = HAS_SCANNED.lock().await;
-        *scanned = true;
-    }
 
     Ok(count)
 }
 
 #[tauri::command]
 pub async fn get_total_count() -> Result<i64, String> {
-    let db = {
-        let mut db_guard = DB.lock().await;
-        if db_guard.is_none() {
-            *db_guard = Some(
-                Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-                    .await
-                    .map_err(|e| format!("Database connection error: {}", e))?,
-            );
-        }
-        db_guard.as_ref().unwrap().clone()
-    };
+    let db = get_db().await?;
 
     db.get_total_count()
         .await
@@ -133,17 +79,11 @@ pub async fn get_total_count() -> Result<i64, String> {
 
 #[tauri::command]
 pub async fn clear_path_images(path: &str) -> Result<(), String> {
-    let db = {
-        let mut db_guard = DB.lock().await;
-        if db_guard.is_none() {
-            *db_guard = Some(
-                Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-                    .await
-                    .map_err(|e| format!("Database connection error: {}", e))?,
-            );
-        }
-        db_guard.as_ref().unwrap().clone()
-    };
+    let db = get_db().await?;
+
+    db.delete_dir(path)
+        .await
+        .map_err(|e| format!("Delete directory error: {}", e))?;
 
     db.clear_all_images(path)
         .await
@@ -162,21 +102,6 @@ fn get_db_path(db: &str) -> String {
     data_dir.join(db).to_string_lossy().to_string()
 }
 
-// 向后兼容的函数
-#[tauri::command]
-pub async fn read_files() -> Vec<String> {
-    let params = PaginationParams {
-        page: 1,
-        per_page: 50,
-        album_id: None,
-    };
-
-    match get_images_paginated(params).await {
-        Ok(response) => response.data,
-        Err(_) => vec![],
-    }
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ScanProgress {
     pub current: usize,
@@ -186,16 +111,31 @@ pub struct ScanProgress {
 
 #[tauri::command]
 pub async fn get_album_dirs() -> Result<Vec<String>, String> {
-    let album_dirs = ALBUM_DIRS.lock().await;
-    Ok(album_dirs.get("default").cloned().unwrap_or_else(|| vec![]))
+    let db = get_db().await?;
+
+    db.list_dir_settings()
+        .await
+        .map_err(|e| format!("List directories error: {}", e))
 }
 
 // 初始化数据库
 #[tauri::command]
 pub async fn init_database() -> Result<(), String> {
-    let _ = Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
+    let db = Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
         .await
         .map_err(|e| format!("Database initialization error: {}", e))?;
+
+    let exist_dirs = db.list_dir_settings().await.map_err(|e| format!("List directories error: {}", e))?;
+    // 如果存在数据则转为后台任务扫描并录入数据库
+    if exist_dirs.len() > 0 {
+        tokio::task::spawn(async move {
+            db.scan_and_store_images(exist_dirs).await
+        });
+    } else {
+        db.scan_and_store_images(exist_dirs).await
+        .map_err(|e| format!("Scan and store images error: {}", e))?;
+    }
+    
     Ok(())
 }
 
@@ -212,14 +152,12 @@ pub fn is_image_file(path: &std::path::Path) -> bool {
 }
 
 #[tauri::command]
-pub async fn has_scan_completed() -> Result<bool, String> {
-    let scanned = HAS_SCANNED.lock().await;
-    Ok(*scanned)
-}
-
-#[tauri::command]
 pub async fn has_directories_set() -> Result<bool, String> {
-    let album_dirs = ALBUM_DIRS.lock().await;
-    let dirs = album_dirs.get("default").cloned().unwrap_or_else(|| vec![]);
+    let db = get_db().await?;
+
+    let dirs = db.list_dir_settings()
+        .await
+        .map_err(|e| format!("List directories error: {}", e))?;
+
     Ok(!dirs.is_empty())
 }

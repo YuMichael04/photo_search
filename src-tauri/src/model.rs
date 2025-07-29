@@ -1,62 +1,168 @@
-use anyhow::Result;
-use mistralrs::{IsqType, ModelDType, TextMessageRole, VisionMessages, VisionModelBuilder};
-use pyo3::prelude::*;
-use pyo3::ffi::c_str;
-use pyo3::prepare_freethreaded_python;
 use std::env;
+use std::sync::Arc;
+use std::sync::LazyLock;
+use std::sync::Mutex;
 
-fn vision_smol() -> PyResult<()> {
-    // 设置 PYTHONHOME 等（也可直接 hardcode）
-    env::set_var("PYTHONHOME", "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin/python3.11");
-    env::set_var("PYTHONPATH", "/Users/qmp/Desktop/photo_search/src-model/.venv/lib/python3.11/site-packages");
+use pyo3::ffi::c_str;
+use pyo3::prelude::*;
+use pyo3::prepare_freethreaded_python;
+use serde::Serialize;
 
+static PY_MODEL: LazyLock<Arc<Mutex<Option<Py<PyModule>>>>> = LazyLock::new(|| {
+
+    env::set_var(
+        "PYTHONHOME",
+        "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin",
+    );
+    env::set_var(
+        "PYTHONPATH",
+        "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/lib/python3.11:/Users/qmp/Desktop/photo_search/src-model/.venv/lib/python3.11/site-packages",
+    );
     prepare_freethreaded_python(); // 初始化解释器（线程安全）
 
-    Python::with_gil(|py| -> PyResult<()> {
+    let model: Mutex<Option<Py<PyModule>>> = Mutex::new(None);
+
+    // let _ = Python::with_gil(|py| -> PyResult<()> {
+    //     let sys = py.import("sys").unwrap();
+    //     let version: String = sys.getattr("version")?.extract()?;
+    //     println!("Python version: {}", version);
+
+    //     let m = PyModule::from_code(
+    //         py,
+    //         c_str!(include_str!(
+    //             "/Users/qmp/Desktop/photo_search/src-model/model.py"
+    //         )),
+    //         c_str!("model.py"),
+    //         c_str!("model"),
+    //     )?;
+
+    //     let py_model: Py<PyModule> = m.into();
+
+    //     let mut model_guard = model.lock().unwrap();
+    //     *model_guard = Some(py_model);
+    //     Ok(())
+    // });
+    println!("Init Python...");
+
+    Arc::new(model)
+});
+
+
+fn init_python() -> Arc<Mutex<Option<Py<PyModule>>>> {
+        env::set_var(
+        "PYTHONHOME",
+        "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin",
+    );
+    env::set_var(
+        "PYTHONPATH",
+        "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/lib/python3.11:/Users/qmp/Desktop/photo_search/src-model/.venv/lib/python3.11/site-packages",
+    );
+    prepare_freethreaded_python(); // 初始化解释器（线程安全）
+
+    let model: Mutex<Option<Py<PyModule>>> = Mutex::new(None);
+
+    let _ = Python::with_gil(|py| -> PyResult<()> {
         let sys = py.import("sys").unwrap();
         let version: String = sys.getattr("version")?.extract()?;
         println!("Python version: {}", version);
 
-        let model = PyModule::from_code(py, c_str!(include_str!("/Users/qmp/Desktop/photo_search/src-model/model.py")), c_str!("model.py"), c_str!("model"))?;
-        let result = model.getattr("infer")?.call1(("https://qtable.oss-cn-beijing.aliyuncs.com/personal/2024/11/04/e18984e8398b5dc58a24b430c15a7cd1/1fba3024_image.png",))?;
-        println!("Generated: {}", result.extract::<&str>()?);
+        let m = PyModule::from_code(
+            py,
+            c_str!(include_str!(
+                "/Users/qmp/Desktop/photo_search/src-model/model.py"
+            )),
+            c_str!("model.py"),
+            c_str!("model"),
+        )?;
+
+        let py_model: Py<PyModule> = m.into();
+
+        let mut model_guard = model.lock().unwrap();
+        *model_guard = Some(py_model);
         Ok(())
-    })
+    });
+    println!("Init Python...");
+
+    Arc::new(model)
 }
 
-async fn vision() -> Result<()> {
-    let model = VisionModelBuilder::new("/Users/qmp/.cache/modelscope/hub/models/google/gemma-3n-E2B-it")
-        .with_isq(IsqType::Q2K)
-        .with_max_num_seqs(512)
-        .with_logging()
-        .with_dtype(ModelDType::BF16)
-        .build()
-        .await?;
+#[derive(Debug, FromPyObject, Serialize)]
+pub struct SearchItem {
+    pub path: String,
+    pub img: String,
+    pub content: String,
+    pub score: f32,
+}
 
-    let bytes = match reqwest::blocking::get(
-        "https://cdn.britannica.com/45/5645-050-B9EC0205/head-treasure-flower-disk-flowers-inflorescence-ray.jpg",
-    ) {
-        Ok(http_resp) => http_resp.bytes()?.to_vec(),
-        Err(e) => anyhow::bail!(e),
-    };
-    let image = image::load_from_memory(&bytes)?;
+#[tauri::command]
+pub async fn search(query: &str) -> Result<Vec<SearchItem>, String> {
+    let mut list: Vec<SearchItem> = vec![];
 
-    let messages = VisionMessages::new().add_image_message(
-        TextMessageRole::User,
-        "What is depicted here? Please describe the scene in detail.",
-        vec![image],
-        &model,
-    )?;
+    let py = init_python();
+    py.lock().unwrap().as_ref().map(|model| {
+        Python::with_gil(|py| -> PyResult<()> {
+            let result = model.getattr(py, "search")?.call1(py, (query,))?;
+            let items: Vec<SearchItem> = result.extract(py)?;
+            list.extend(items);
+            Ok(())
+        })
+    });
 
-    let response = model.send_chat_request(messages).await?;
+    Ok(list)
+}
 
-    println!("{}", response.choices[0].message.content.as_ref().unwrap());
-    dbg!(
-        response.usage.avg_prompt_tok_per_sec,
-        response.usage.avg_compl_tok_per_sec
-    );
+#[derive(Debug, IntoPyObject, Serialize)]
+pub struct ImageVector {
+    pub path: String,
+    pub vector: Vec<Vec<f32>>,
+    pub content: String,
+}
 
-    Ok(())
+pub(crate) fn save_vector_db(paths: Vec<String>) {
+    let mut images: Vec<ImageVector> = vec![];
+    for path in paths {
+        let content = vision(&path);
+        let vector = embedding(&content);
+        images.push(ImageVector { path: path, vector: vector, content: content });
+    }
+
+     PY_MODEL.lock().unwrap().as_ref().map(|model| {
+        Python::with_gil(|py| -> PyResult<()> {
+            let _ = model.getattr(py, "save_vector")?.call1(py, (images,))?;
+            Ok(())
+        })
+    });
+}
+
+fn embedding(query: &str) -> Vec<Vec<f32>> {
+    let mut embed: Vec<Vec<f32>> = vec![];
+
+    PY_MODEL.lock().unwrap().as_ref().map(|model| {
+        Python::with_gil(|py| -> PyResult<()> {
+            let result = model.getattr(py, "embed")?.call1(py, (query,))?;
+            let items: Vec<Vec<f32>> = result.extract(py)?;
+            embed.extend(items);
+            Ok(())
+        })
+    });
+
+    embed
+}
+
+fn vision(url: &str) -> String {
+
+    let mut s = String::new();
+
+    PY_MODEL.lock().unwrap().as_ref().map(|model| {
+        Python::with_gil(|py| -> PyResult<()> {
+            let result = model.getattr(py, "infer")?.call1(py, (url,))?;
+            let items: &str = result.extract(py)?;
+            s.push_str(items);
+            Ok(())
+        })
+    });
+
+    s
 }
 
 #[cfg(test)]
@@ -64,17 +170,22 @@ mod test {
 
     use super::*;
 
-    #[tokio::test]
-    async fn test_vision() {
-        if let Err(e) = vision().await {
-            eprintln!("Error during vision test: {}", e);
-        }
+    #[test]
+    fn test_vision() {
+        vision("https://qtable.oss-cn-beijing.aliyuncs.com/personal/2024/11/04/e18984e8398b5dc58a24b430c15a7cd1/1fba3024_image.png");
+        //     eprintln!("Error during vision_smol test: {}", e);
+        // }
     }
 
     #[test]
-    fn test_vision_smol() {
-        if let Err(e) = vision_smol() {
-            eprintln!("Error during vision_smol test: {}", e);
+    fn test_embedding() {
+        embedding("test");
+    }
+
+    #[tokio::test]
+    async fn test_search() {
+        if let Err(e) = search("身份证").await {
+            eprintln!("Error during search test: {}", e);
         }
     }
 }
