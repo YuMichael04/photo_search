@@ -1,15 +1,22 @@
 use std::env;
+use std::fs;
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::sync::Mutex;
 
+use base64::engine::general_purpose;
+use base64::Engine;
 use pyo3::ffi::c_str;
 use pyo3::prelude::*;
 use pyo3::prepare_freethreaded_python;
+use serde::Deserialize;
 use serde::Serialize;
+use tauri::State;
+
+use crate::python::PyChild;
+use crate::python::PyMessage;
 
 static PY_MODEL: LazyLock<Arc<Mutex<Option<Py<PyModule>>>>> = LazyLock::new(|| {
-
     env::set_var(
         "PYTHONHOME",
         "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin",
@@ -47,9 +54,8 @@ static PY_MODEL: LazyLock<Arc<Mutex<Option<Py<PyModule>>>>> = LazyLock::new(|| {
     Arc::new(model)
 });
 
-
 fn init_python() -> Arc<Mutex<Option<Py<PyModule>>>> {
-        env::set_var(
+    env::set_var(
         "PYTHONHOME",
         "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin",
     );
@@ -86,7 +92,7 @@ fn init_python() -> Arc<Mutex<Option<Py<PyModule>>>> {
     Arc::new(model)
 }
 
-#[derive(Debug, FromPyObject, Serialize)]
+#[derive(Debug, FromPyObject, Serialize, Deserialize)]
 pub struct SearchItem {
     pub path: String,
     pub img: String,
@@ -95,19 +101,49 @@ pub struct SearchItem {
 }
 
 #[tauri::command]
-pub async fn search(query: &str) -> Result<Vec<SearchItem>, String> {
-    let mut list: Vec<SearchItem> = vec![];
+pub async fn search(
+    state: State<'_, tokio::sync::Mutex<PyChild>>,
+    query: &str,
+) -> Result<Vec<SearchItem>, String> {
+    // let mut list: Vec<SearchItem> = vec![];
 
-    let py = init_python();
-    py.lock().unwrap().as_ref().map(|model| {
-        Python::with_gil(|py| -> PyResult<()> {
-            let result = model.getattr(py, "search")?.call1(py, (query,))?;
-            let items: Vec<SearchItem> = result.extract(py)?;
-            list.extend(items);
-            Ok(())
+    // let py = init_python();
+    // py.lock().unwrap().as_ref().map(|model| {
+    //     Python::with_gil(|py| -> PyResult<()> {
+    //         let result = model.getattr(py, "search")?.call1(py, (query,))?;
+    //         let items: Vec<SearchItem> = result.extract(py)?;
+    //         list.extend(items);
+    //         Ok(())
+    //     })
+    // });
+
+    let mut list: Vec<SearchItem> = state
+        .lock()
+        .await
+        .send(PyMessage {
+            cmd: "search".to_string(),
+            data: query.to_string(),
         })
-    });
+        .map_err(|_| "Failed to send message to Python")?;
 
+    for item in &mut list {
+        if let Ok(data) = fs::read(item.path.clone().as_str()) {
+            let base64_string = general_purpose::STANDARD.encode(&data);
+            let mime_type = if item.path.ends_with(".png") {
+                "image/png"
+            } else if item.path.ends_with(".jpg") || item.path.ends_with(".jpeg") {
+                "image/jpeg"
+            } else if item.path.ends_with(".gif") {
+                "image/gif"
+            } else if item.path.ends_with(".webp") {
+                "image/webp"
+            } else {
+                "application/octet-stream"
+            }
+            .to_string();
+            item.img = format!("data:{};base64,{}", mime_type, base64_string);
+        }
+    }
     Ok(list)
 }
 
@@ -123,10 +159,14 @@ pub(crate) fn save_vector_db(paths: Vec<String>) {
     for path in paths {
         let content = vision(&path);
         let vector = embedding(&content);
-        images.push(ImageVector { path: path, vector: vector, content: content });
+        images.push(ImageVector {
+            path: path,
+            vector: vector,
+            content: content,
+        });
     }
 
-     PY_MODEL.lock().unwrap().as_ref().map(|model| {
+    PY_MODEL.lock().unwrap().as_ref().map(|model| {
         Python::with_gil(|py| -> PyResult<()> {
             let _ = model.getattr(py, "save_vector")?.call1(py, (images,))?;
             Ok(())
@@ -150,7 +190,6 @@ fn embedding(query: &str) -> Vec<Vec<f32>> {
 }
 
 fn vision(url: &str) -> String {
-
     let mut s = String::new();
 
     PY_MODEL.lock().unwrap().as_ref().map(|model| {
@@ -182,10 +221,10 @@ mod test {
         embedding("test");
     }
 
-    #[tokio::test]
-    async fn test_search() {
-        if let Err(e) = search("身份证").await {
-            eprintln!("Error during search test: {}", e);
-        }
-    }
+    // #[tokio::test]
+    // async fn test_search() {
+    //     if let Err(e) = search("身份证").await {
+    //         eprintln!("Error during search test: {}", e);
+    //     }
+    // }
 }

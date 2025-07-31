@@ -1,9 +1,7 @@
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::SendError;
-use std::sync::{Arc, Mutex};
-use std::thread;
 
+use anyhow::{Ok, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -16,108 +14,53 @@ where
 }
 
 #[derive(Debug)]
-struct PyChild {
-    child: Arc<Mutex<Child>>,
-    running: Arc<Mutex<bool>>,
-    tx: Arc<Mutex<Option<std::sync::mpsc::Sender<PyMessage<String>>>>>,
+pub struct PyChild {
+    child: Child,
 }
 
 impl PyChild {
-    pub fn new() -> Result<Self, anyhow::Error> {
-        let child = Command::new("/Users/qmp/Desktop/rag/bin/python")
-            .arg("/Users/qmp/Desktop/rag/jina.py")
+    pub fn new() -> Self {
+        let child = Command::new("python3")
+            .arg("/Users/qmp/Desktop/photo_search/src-model/main.py")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .expect("Failed to spawn Python process");
 
-        Ok(Self {
-            child: Arc::new(Mutex::new(child)),
-            running: Arc::new(Mutex::new(true)),
-            tx: Arc::new(Mutex::new(None)),
-        })
+        Self { child: child }
     }
 
-    pub fn run(&mut self) -> std::thread::JoinHandle<()> {
-        let (tx, rx) = std::sync::mpsc::channel::<PyMessage<String>>();
-        self.tx.lock().unwrap().replace(tx);
-
-        let child = Arc::clone(&self.child);
-        let running = Arc::clone(&self.running);
-        thread::spawn(move || {
-            while *running.lock().unwrap() {
-                match rx.recv() {
-                    Ok(msg) => {
-                        // Call _send_inner instead of self._send
-                        PyChild::_send_inner(&child, msg).unwrap();
-                    },
-                    Err(e) => {
-                        eprintln!("Error receiving message: {:?}", e);
-                        break;
-                    }
-                }
-            }
-        })
-    }
-
-    pub fn stop(&mut self) {
-        *self.running.lock().unwrap() = false;
-        let _ = self.child.lock().unwrap().kill();
-    }
-
-    fn _send_inner<T>(child: &Arc<Mutex<Child>>, param: PyMessage<T>) -> io::Result<()>
+    pub fn send<P, T>(&mut self, param: PyMessage<P>) -> Result<T>
     where
-        T: serde::Serialize + std::fmt::Debug,
-    {
-        let mut child_in = child.lock().unwrap();
-        let stdin = child_in.stdin.as_mut().unwrap();
-        // Now drop child_guard to release the mutable borrow
-
-
-        println!("Python 请求: {:?}", param);
-        let msg = serde_json::to_string(&param).unwrap() + "\n";
-        stdin.write_all(msg.as_bytes()).unwrap();
-        stdin.flush()
-    }
-
-    fn _recv_inner<T>(child: &Arc<Mutex<Child>>) -> Result<T, String>
-    where
+        P: serde::Serialize + std::fmt::Debug,
         T: serde::de::DeserializeOwned + std::fmt::Debug,
     {
-        let mut child_out = child.lock().unwrap(); // Clone the Arc to extend its lifetime
-        let stdout = child_out.stdout.as_mut().unwrap();
-        // Now drop child_guard to release the mutable borrow
-
-        let mut reader = BufReader::new(stdout);
-
-        let mut response = String::new();
-        reader.read_line(&mut response).unwrap();
-        let resp: T = serde_json::from_str(&response).unwrap();
-        println!("Python 回复: {:?}", resp);
-
-        Ok(resp)
-    }
-
-   pub fn send(&self, param: PyMessage<String>) {
-    let tx = self.tx.lock().unwrap();
-    if let Some(sender) = &*tx {
-        if let Err(e) = sender.send(param) {
-            eprintln!("Error sending message: {:?}", e);
+        if let Some(stdin) = self.child.stdin.as_mut() {
+            println!("Python 请求: {:?}", param);
+            let msg = serde_json::to_string(&param).unwrap() + "\n";
+            stdin.write_all(msg.as_bytes()).unwrap();
         } else {
-            let child = Arc::clone(&self.child);
-            let _: PyMessage<String> = PyChild::_recv_inner(&child).unwrap();
+            return Err(anyhow::anyhow!("stdin is None"));
         }
-    } else {
-        eprintln!("Sender not initialized");
+
+        if let Some(stdout) = self.child.stdout.as_mut() {
+            let mut reader = BufReader::new(stdout);
+
+            let mut response = String::new();
+            reader.read_line(&mut response).unwrap();
+            let resp: T = serde_json::from_str(&response).unwrap();
+            println!("Python 回复: {:?}", resp);
+            return Ok(resp);
+        }
+
+        Err(anyhow::anyhow!("stdout is None"))
     }
-}
 }
 
 #[cfg(test)]
 mod tests {
 
     use std::{
-        sync::{Arc, Mutex},
         thread,
         time::Duration,
     };
@@ -126,39 +69,44 @@ mod tests {
 
     #[test]
     fn test_send() {
-        let mut py = PyChild::new().unwrap();
-        let t1 = py.run();
-        let arc = Arc::new(Mutex::new(py));
+        let mut py = PyChild::new();
 
-        let arc_ref = arc.clone();
-        let t2 = thread::spawn(move || {
-            let param = PyMessage {
-                cmd: "test".to_string(),
-                data: "test".to_string(),
-            };
+        let param = PyMessage {
+            cmd: "test".to_string(),
+            data: "test".to_string(),
+        };
 
-            arc_ref.lock().unwrap().send(param);
-            // println!("Response: {:?}", resp);
+        let resp: PyMessage<String> = py.send(param).unwrap();
+        println!("Response: {:?}", resp);
+
+        let param = PyMessage {
+            cmd: "test_1".to_string(),
+            data: "test_1".to_string(),
+        };
+        let resp: PyMessage<String> = py.send(param).unwrap();
+
+        println!("Response: {:?}", resp);
+    }
+
+    #[test]
+    fn test_sync() {
+        let (tx, rx) = std::sync::mpsc::channel::<i8>();
+
+        thread::spawn(move || {
+            let mut i = 0;
+            loop {
+                i += 1;
+                tx.send(i).unwrap();
+                thread::sleep(Duration::from_millis(1000));
+            }
         });
 
-        let arc_ref = arc.clone();
-        let t3 = thread::spawn(move || {
-            let param = PyMessage {
-                cmd: "test_1".to_string(),
-                data: "test_1".to_string(),
-            };
-            // let param = "test_1".to_string();
-
-            arc_ref.lock().unwrap().send(param);
-            // println!("Response: {:?}", resp);
+        thread::spawn(move || {
+            for i in rx.iter() {
+                println!("Received: {}", i);
+            }
         });
 
-        t3.join().unwrap();
-        t2.join().unwrap();
-        // t1.join().unwrap();
-
-        let arc_ref = arc.clone();
-        let mut py = arc_ref.lock().unwrap();
-        py.stop();
+        thread::sleep(Duration::from_millis(10000));
     }
 }

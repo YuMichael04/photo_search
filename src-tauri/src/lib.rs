@@ -1,6 +1,11 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
-use std::{sync::Arc, sync::Mutex};
+use std::sync::{Arc, Mutex};
+
+// use tokio::sync::{broadcast, Mutex};
+use tauri::{Manager};
+
+use crate::python::PyMessage;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use tokio::signal;
@@ -17,7 +22,10 @@ pub fn run() {
 
     let child_process_clone = child_process.clone();
 
+    // let (tx, mut rx) = broadcast::channel::<()>(1);
+
     tauri::Builder::default()
+        // .manage(Mutex::new(python::PyChild::new()))
         .setup(move |app| {
             let handle = app.handle().clone();
             let child_ref = child_process_clone.clone();
@@ -56,10 +64,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         // .plugin(tauri_plugin_devtools::init())
-        .on_window_event(move |_window, event| {
+        .on_window_event(move |window, event| {
             let child_process = child_process.clone();
 
-            // 在主窗口关闭时尝试终止子进程
+            // // 在主窗口关闭时尝试终止子进程
             match event {
                 tauri::WindowEvent::Destroyed { .. }
                 | tauri::WindowEvent::CloseRequested { .. } => {
@@ -67,6 +75,15 @@ pub fn run() {
                         let _ = child.kill(); // 尝试结束子进程
                         println!("Subprocess killed.");
                     }
+                    // let app = window.app_handle().clone();
+                    // let tx_clone = tx.clone();
+                    // tokio::spawn(async move {
+                    //     let state= app.state::<Mutex<python::PyChild>>();
+                    //     let mut state = state.lock().await;
+                    //     let _ = state.send::<String, String>(PyMessage {cmd: "exit".to_string(), data: "".to_string()});
+                    //     // 发送信号表示任务完成
+                    //     let _ = tx_clone.send(());
+                    // });
                 }
                 _ => {}
             }
@@ -83,4 +100,9 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    // 在异步上下文中等待完成
+    // tauri::async_runtime::block_on(async {
+    //     let _ = rx.recv().await;
+    // });
 }

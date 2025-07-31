@@ -1,6 +1,7 @@
-use crate::database::{Database, PaginatedResponse};
+use crate::database::{Database, DirSetting, PaginatedResponse};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 use std::sync::Arc;
 use std::{collections::HashMap, fs};
 use tokio::sync::Mutex;
@@ -32,12 +33,11 @@ async fn get_db() -> Result<Database, String> {
 #[tauri::command]
 pub async fn get_images_paginated(params: PaginationParams) -> Result<PaginatedResponse, String> {
     match get_db().await {
-        Ok(db) => {
-            db.get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
+        Ok(db) => db
+            .get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
             .await
-            .map_err(|e| format!("Query error: {}", e))
-        },
-        Err(e) => Err(e)
+            .map_err(|e| format!("Query error: {}", e)),
+        Err(e) => Err(e),
     }
 }
 
@@ -45,19 +45,34 @@ pub async fn get_images_paginated(params: PaginationParams) -> Result<PaginatedR
 pub async fn scan_directories(directories: Vec<String>) -> Result<usize, String> {
     let db = get_db().await?;
 
-    let existing_dirs = db.list_dir_settings()
+    let existing_dirs = db
+        .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))?;
 
     // 如果已经扫描过且目录相同，则跳过扫描
     if !existing_dirs.is_empty() && directories == existing_dirs {
-        
         // 返回现有图片数量
         return db
             .get_total_count()
             .await
             .map(|count| count as usize)
             .map_err(|e| format!("Count error: {}", e));
+    }
+
+    for dir in &directories {
+        let mut insert = false;
+        for exist in &existing_dirs {
+            if exist.contains(dir) {
+                break;
+            }
+            insert = true;
+        }
+        if insert {
+            db.insert_dir(DirSetting{id: Uuid::new_v4().to_string(), file_dir: dir.to_string()})
+            .await
+            .map_err(|e| format!("Insert error: {}", e))?;
+        }
     }
 
     let count = db
@@ -125,17 +140,19 @@ pub async fn init_database() -> Result<(), String> {
         .await
         .map_err(|e| format!("Database initialization error: {}", e))?;
 
-    let exist_dirs = db.list_dir_settings().await.map_err(|e| format!("List directories error: {}", e))?;
+    let exist_dirs = db
+        .list_dir_settings()
+        .await
+        .map_err(|e| format!("List directories error: {}", e))?;
     // 如果存在数据则转为后台任务扫描并录入数据库
     if exist_dirs.len() > 0 {
-        tokio::task::spawn(async move {
-            db.scan_and_store_images(exist_dirs).await
-        });
+        tokio::task::spawn(async move { db.scan_and_store_images(exist_dirs).await });
     } else {
-        db.scan_and_store_images(exist_dirs).await
-        .map_err(|e| format!("Scan and store images error: {}", e))?;
+        db.scan_and_store_images(exist_dirs)
+            .await
+            .map_err(|e| format!("Scan and store images error: {}", e))?;
     }
-    
+
     Ok(())
 }
 
@@ -155,7 +172,8 @@ pub fn is_image_file(path: &std::path::Path) -> bool {
 pub async fn has_directories_set() -> Result<bool, String> {
     let db = get_db().await?;
 
-    let dirs = db.list_dir_settings()
+    let dirs = db
+        .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))?;
 
