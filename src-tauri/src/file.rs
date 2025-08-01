@@ -1,10 +1,12 @@
 use crate::database::{Database, DirSetting, PaginatedResponse};
+use crate::python::{PyChild, PyMessage};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 use std::sync::Arc;
 use std::{collections::HashMap, fs};
+use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PaginationParams {
@@ -42,7 +44,7 @@ pub async fn get_images_paginated(params: PaginationParams) -> Result<PaginatedR
 }
 
 #[tauri::command]
-pub async fn scan_directories(directories: Vec<String>) -> Result<usize, String> {
+pub async fn scan_directories(app: AppHandle, directories: Vec<String>) -> Result<usize, String> {
     let db = get_db().await?;
 
     let existing_dirs = db
@@ -69,18 +71,34 @@ pub async fn scan_directories(directories: Vec<String>) -> Result<usize, String>
             insert = true;
         }
         if insert {
-            db.insert_dir(DirSetting{id: Uuid::new_v4().to_string(), file_dir: dir.to_string()})
+            db.insert_dir(DirSetting {
+                id: Uuid::new_v4().to_string(),
+                file_dir: dir.to_string(),
+            })
             .await
             .map_err(|e| format!("Insert error: {}", e))?;
         }
     }
 
-    let count = db
+    let (count, increment) = db
         .scan_and_store_images(directories)
         .await
         .map_err(|e| format!("Scan error: {}", e))?;
 
+    if increment.len() > 0 {
+        let app_ref = app.clone();
+        tokio::task::spawn(async move {
+            increment_sync(app_ref, increment).await;
+        });
+    }
+
     Ok(count)
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct VisionItem {
+    pub path: String,
+    pub content: String,
 }
 
 #[tauri::command]
@@ -135,7 +153,7 @@ pub async fn get_album_dirs() -> Result<Vec<String>, String> {
 
 // 初始化数据库
 #[tauri::command]
-pub async fn init_database() -> Result<(), String> {
+pub async fn init_database(app: AppHandle) -> Result<(), String> {
     let db = Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
         .await
         .map_err(|e| format!("Database initialization error: {}", e))?;
@@ -144,16 +162,43 @@ pub async fn init_database() -> Result<(), String> {
         .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))?;
+    
     // 如果存在数据则转为后台任务扫描并录入数据库
+    let app_ref = app.clone();
     if exist_dirs.len() > 0 {
-        tokio::task::spawn(async move { db.scan_and_store_images(exist_dirs).await });
+        tokio::task::spawn(async move {
+            if let Ok((_, increment)) = db.scan_and_store_images(exist_dirs).await {
+                increment_sync(app_ref, increment).await;
+            }
+        });
     } else {
-        db.scan_and_store_images(exist_dirs)
+        let (_, increment) = db.scan_and_store_images(exist_dirs)
             .await
             .map_err(|e| format!("Scan and store images error: {}", e))?;
+
+        increment_sync(app_ref, increment).await;
     }
 
     Ok(())
+}
+
+async fn increment_sync(app: AppHandle, increment: Vec<String>) {
+    let mut model = PyChild::model();
+    if let Ok(res) = model.send::<Vec<String>, String>(PyMessage {
+        cmd: "vision".to_string(),
+        data: increment,
+    }) {
+        let data: Vec<VisionItem> = serde_json::from_str(&res).unwrap();
+        let state_ref = app.state::<Mutex<PyChild>>();
+        let mut milvus = state_ref.lock().await;
+        let res: String = milvus
+            .send(PyMessage {
+                cmd: String::from("save"),
+                data: data,
+            })
+            .unwrap();
+        println!("save done, response: {:?}", res);
+    }
 }
 
 // 工具函数

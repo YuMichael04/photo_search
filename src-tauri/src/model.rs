@@ -54,7 +54,7 @@ static PY_MODEL: LazyLock<Arc<Mutex<Option<Py<PyModule>>>>> = LazyLock::new(|| {
     Arc::new(model)
 });
 
-fn init_python() -> Arc<Mutex<Option<Py<PyModule>>>> {
+fn _init_python() -> Arc<Mutex<Option<Py<PyModule>>>> {
     env::set_var(
         "PYTHONHOME",
         "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin",
@@ -154,11 +154,11 @@ pub struct ImageVector {
     pub content: String,
 }
 
-pub(crate) fn save_vector_db(paths: Vec<String>) {
+pub(crate) fn _save_vector_db(paths: Vec<String>) {
     let mut images: Vec<ImageVector> = vec![];
     for path in paths {
-        let content = vision(&path);
-        let vector = embedding(&content);
+        let content = _vision(&path);
+        let vector = _embedding(&content);
         images.push(ImageVector {
             path: path,
             vector: vector,
@@ -174,7 +174,7 @@ pub(crate) fn save_vector_db(paths: Vec<String>) {
     });
 }
 
-fn embedding(query: &str) -> Vec<Vec<f32>> {
+fn _embedding(query: &str) -> Vec<Vec<f32>> {
     let mut embed: Vec<Vec<f32>> = vec![];
 
     PY_MODEL.lock().unwrap().as_ref().map(|model| {
@@ -189,7 +189,7 @@ fn embedding(query: &str) -> Vec<Vec<f32>> {
     embed
 }
 
-fn vision(url: &str) -> String {
+fn _vision(url: &str) -> String {
     let mut s = String::new();
 
     PY_MODEL.lock().unwrap().as_ref().map(|model| {
@@ -211,14 +211,14 @@ mod test {
 
     #[test]
     fn test_vision() {
-        vision("https://qtable.oss-cn-beijing.aliyuncs.com/personal/2024/11/04/e18984e8398b5dc58a24b430c15a7cd1/1fba3024_image.png");
+        _vision("https://qtable.oss-cn-beijing.aliyuncs.com/personal/2024/11/04/e18984e8398b5dc58a24b430c15a7cd1/1fba3024_image.png");
         //     eprintln!("Error during vision_smol test: {}", e);
         // }
     }
 
     #[test]
     fn test_embedding() {
-        embedding("test");
+        _embedding("test");
     }
 
     // #[tokio::test]

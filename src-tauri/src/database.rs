@@ -8,8 +8,6 @@ use sqlx::{
 };
 use std::{collections::HashMap, fs, path::Path, str::FromStr};
 
-use crate::model::save_vector_db;
-
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct ImageRecord {
     pub id: String,
@@ -231,7 +229,7 @@ impl Database {
     pub async fn scan_and_store_images(
         &self,
         directories: Vec<String>,
-    ) -> Result<usize, sqlx::Error> {
+    ) -> Result<(usize, Vec<String>), sqlx::Error> {
         use crate::file::is_image_file;
         use std::fs;
         use walkdir::WalkDir;
@@ -303,15 +301,8 @@ impl Database {
             }
         }
 
-        let total = increment.len();
 
-        if increment.len() > 0 {
-            tokio::task::spawn_blocking(move || {
-                save_vector_db(increment);
-            });
-        }
-
-        Ok(total)
+        Ok((all.len() + increment.len(), increment))
     }
 
     pub async fn get_total_count(&self) -> Result<i64, sqlx::Error> {

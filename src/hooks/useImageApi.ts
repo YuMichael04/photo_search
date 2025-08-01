@@ -49,23 +49,23 @@ export const useImageApi = () => {
 
   const searchImages = useCallback(async (query: string): Promise<SearchResultItem[]> => {
     try {
-      // const result: SearchResultItem[] = await invoke('search', {query: query});
-      const formData = new URLSearchParams();
-      formData.append('keywords', query);
-      const resp = await fetch(AppConfig.SEARCH_API_URL, {
-        method: "POST",
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: formData,
-      });
+      const result: SearchResultItem[] = await invoke('search', {query: query});
+      // const formData = new URLSearchParams();
+      // formData.append('keywords', query);
+      // const resp = await fetch(AppConfig.SEARCH_API_URL, {
+      //   method: "POST",
+      //   headers: {
+      //     'Content-Type': 'application/x-www-form-urlencoded',
+      //   },
+      //   body: formData,
+      // });
 
-      console.log("搜索状态", resp.status);
-      if (!resp.ok) {
-        throw new Error(`搜索请求失败: ${resp.status} ${resp.statusText}`);
-      }
+      // console.log("搜索状态", resp.status);
+      // if (!resp.ok) {
+      //   throw new Error(`搜索请求失败: ${resp.status} ${resp.statusText}`);
+      // }
 
-      const result: SearchResultItem[] = await resp.json();
+      // const result: SearchResultItem[] = await resp.json();
       return result;
     } catch (error) {
       throw new Error(`搜索相册失败: ${error instanceof Error ? error.message : '未知错误'}`);

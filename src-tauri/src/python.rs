@@ -21,7 +21,18 @@ pub struct PyChild {
 impl PyChild {
     pub fn new() -> Self {
         let child = Command::new("python3")
-            .arg("/Users/qmp/Desktop/photo_search/src-model/main.py")
+            .arg("/Users/qmp/Desktop/photo_search/src-model/search.py")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("Failed to spawn Python process");
+
+        Self { child: child }
+    }
+
+    pub fn model() -> Self {
+        let child = Command::new("python3")
+            .arg("/Users/qmp/Desktop/photo_search/src-model/model.py")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -60,11 +71,6 @@ impl PyChild {
 #[cfg(test)]
 mod tests {
 
-    use std::{
-        thread,
-        time::Duration,
-    };
-
     use super::*;
 
     #[test]
@@ -86,27 +92,5 @@ mod tests {
         let resp: PyMessage<String> = py.send(param).unwrap();
 
         println!("Response: {:?}", resp);
-    }
-
-    #[test]
-    fn test_sync() {
-        let (tx, rx) = std::sync::mpsc::channel::<i8>();
-
-        thread::spawn(move || {
-            let mut i = 0;
-            loop {
-                i += 1;
-                tx.send(i).unwrap();
-                thread::sleep(Duration::from_millis(1000));
-            }
-        });
-
-        thread::spawn(move || {
-            for i in rx.iter() {
-                println!("Received: {}", i);
-            }
-        });
-
-        thread::sleep(Duration::from_millis(10000));
     }
 }
