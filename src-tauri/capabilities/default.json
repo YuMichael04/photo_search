@@ -54,7 +54,6 @@
     },
     "os:default",
     "dialog:default",
-    "shell:default",
     "shell:default"
   ]
 }

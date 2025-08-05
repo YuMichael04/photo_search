@@ -162,7 +162,7 @@ pub async fn init_database(app: AppHandle) -> Result<(), String> {
         .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))?;
-    
+
     // 如果存在数据则转为后台任务扫描并录入数据库
     let app_ref = app.clone();
     if exist_dirs.len() > 0 {
@@ -172,17 +172,22 @@ pub async fn init_database(app: AppHandle) -> Result<(), String> {
             }
         });
     } else {
-        let (_, increment) = db.scan_and_store_images(exist_dirs)
+        let (_, increment) = db
+            .scan_and_store_images(exist_dirs)
             .await
             .map_err(|e| format!("Scan and store images error: {}", e))?;
 
-        increment_sync(app_ref, increment).await;
+        increment_sync(app, increment).await;
     }
 
     Ok(())
 }
 
 async fn increment_sync(app: AppHandle, increment: Vec<String>) {
+    if increment.len() == 0 {
+        return;
+    }
+
     let mut model = PyChild::model();
     if let Ok(res) = model.send::<Vec<String>, String>(PyMessage {
         cmd: "vision".to_string(),

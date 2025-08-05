@@ -20,7 +20,9 @@
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": false,
-        "skipTaskbar": false
+        "skipTaskbar": false,
+        "acceptFirstMouse": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -35,7 +37,7 @@
         }
       }
     },
-    "macOSPrivateApi":true
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

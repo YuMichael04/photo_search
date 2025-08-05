@@ -100,14 +100,7 @@ export const HeaderBar = ({
       <div className="flex items-center justify-between px-6 py-3">
         {/* 左侧区域：macOS窗口控制或标题 */}
         <div className="flex items-center space-x-3" style={{ minWidth: '120px' }}>
-          {osType === 'macos' ? (
-            <WindowControls osType={osType} />
-          ) : (
-            /* Windows/Linux系统显示标题 */
-            <div className="text-xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-              Photo Search
-            </div>
-          )}
+          {osType === 'macos' && <WindowControls osType={osType} />}
         </div>
 
         {/* 中间搜索框 */}
