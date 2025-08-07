@@ -1,4 +1,5 @@
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
 use anyhow::{Ok, Result};
@@ -19,9 +20,9 @@ pub struct PyChild {
 }
 
 impl PyChild {
-    pub fn new() -> Self {
-        let child = Command::new("python3")
-            .arg("/Users/qmp/Desktop/photo_search/src-model/search.py")
+    pub fn new(path: &PathBuf) -> Self {
+        let child = Command::new(PathBuf::from(path).join("resources/python/bin/python"))
+            .arg(PathBuf::from(path).join("resources/src-model/search.py"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -30,9 +31,9 @@ impl PyChild {
         Self { child: child }
     }
 
-    pub fn model() -> Self {
-        let child = Command::new("python3")
-            .arg("/Users/qmp/Desktop/photo_search/src-model/model.py")
+    pub fn model(path: &PathBuf) -> Self {
+        let child = Command::new(PathBuf::from(path).join("resources/python/bin/python"))
+            .arg(PathBuf::from(path).join("resources/src-model/model.py"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -75,7 +76,7 @@ mod tests {
 
     #[test]
     fn test_send() {
-        let mut py = PyChild::new();
+        let mut py = PyChild::new(&PathBuf::from("/Users/qmp/Downloads/python/bin/python"));
 
         let param = PyMessage {
             cmd: "test".to_string(),

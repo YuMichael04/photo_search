@@ -188,7 +188,13 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
         return;
     }
 
-    let mut model = PyChild::model();
+    let path_result = app.path().resource_dir();
+    if path_result.is_err() {
+        tracing::error!("Failed to get resource directory");
+        return;
+    }
+
+    let mut model = PyChild::model(&path_result.unwrap());
     if let Ok(res) = model.send::<Vec<String>, String>(PyMessage {
         cmd: "vision".to_string(),
         data: increment,

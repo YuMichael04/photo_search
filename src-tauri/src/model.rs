@@ -54,43 +54,6 @@ static PY_MODEL: LazyLock<Arc<Mutex<Option<Py<PyModule>>>>> = LazyLock::new(|| {
     Arc::new(model)
 });
 
-fn _init_python() -> Arc<Mutex<Option<Py<PyModule>>>> {
-    env::set_var(
-        "PYTHONHOME",
-        "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/bin",
-    );
-    env::set_var(
-        "PYTHONPATH",
-        "/Users/qmp/.local/share/uv/python/cpython-3.11.11-macos-aarch64-none/lib/python3.11:/Users/qmp/Desktop/photo_search/src-model/.venv/lib/python3.11/site-packages",
-    );
-    prepare_freethreaded_python(); // 初始化解释器（线程安全）
-
-    let model: Mutex<Option<Py<PyModule>>> = Mutex::new(None);
-
-    let _ = Python::with_gil(|py| -> PyResult<()> {
-        let sys = py.import("sys").unwrap();
-        let version: String = sys.getattr("version")?.extract()?;
-        println!("Python version: {}", version);
-
-        let m = PyModule::from_code(
-            py,
-            c_str!(include_str!(
-                "/Users/qmp/Desktop/photo_search/src-model/model.py"
-            )),
-            c_str!("model.py"),
-            c_str!("model"),
-        )?;
-
-        let py_model: Py<PyModule> = m.into();
-
-        let mut model_guard = model.lock().unwrap();
-        *model_guard = Some(py_model);
-        Ok(())
-    });
-    println!("Init Python...");
-
-    Arc::new(model)
-}
 
 #[derive(Debug, FromPyObject, Serialize, Deserialize)]
 pub struct SearchItem {
