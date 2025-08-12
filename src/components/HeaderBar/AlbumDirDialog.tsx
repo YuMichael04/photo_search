@@ -1,4 +1,3 @@
-import { open } from '@tauri-apps/plugin-dialog';
 
 interface AlbumDirDialogProps {
   isOpen: boolean;
@@ -16,22 +15,6 @@ export const AlbumDirDialog = ({
   onRemoveDirectory
 }: AlbumDirDialogProps) => {
   if (!isOpen) return null;
-
-  const handleAddAlbumDir = async () => {
-    try {
-      const selected = await open({
-        directory: true,
-        multiple: true,
-        title: '选择相册目录',
-      });
-      
-      if (selected) {
-        onAddDirectory();
-      }
-    } catch (error) {
-      console.error('选择目录失败:', error);
-    }
-  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -79,7 +62,7 @@ export const AlbumDirDialog = ({
         
         <div className="flex justify-end space-x-2 p-4 border-t border-base-300">
           <button
-            onClick={handleAddAlbumDir}
+            onClick={onAddDirectory}
             className="btn btn-primary btn-sm"
           >
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">

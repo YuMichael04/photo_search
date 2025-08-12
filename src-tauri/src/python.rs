@@ -122,12 +122,13 @@ pub fn init_model(path: &PathBuf) {
     }
 
     if !path.join(MODEL_PATH).join(EMBEDDING_MODEL).exists() {
-        println!("开始下载 embedding model path: {:?}", path);
+        tracing::info!("download embedding model path: {:?}", path);
         download_model(path, EMBEDDING_MODEL);
     }
 
     if !path.join(MODEL_PATH).join(VISION_MODEL).exists() {
-        // download_model(path, VISION_MODEL);
+        tracing::info!("download vision model path: {:?}", path);
+        download_model(path, VISION_MODEL);
     }
 }
 

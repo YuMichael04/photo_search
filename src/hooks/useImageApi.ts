@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { PaginationParams, PaginatedResponse, SearchResultItem } from "../types/appTypes";
-import { AppConfig } from "../config/appConfig";
 
 export const useImageApi = () => {
   const getImagesPaginated = useCallback(async (params: PaginationParams): Promise<PaginatedResponse> => {

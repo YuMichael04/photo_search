@@ -1,5 +1,5 @@
 use crate::database::{Database, DirSetting, PaginatedResponse};
-use crate::python::{PyChild, PyMessage};
+use crate::python::{PyChild, PyMessage, init_model};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
@@ -17,7 +17,9 @@ pub async fn get_images_paginated(
     db: State<'_, Mutex<Database>>,
     params: PaginationParams,
 ) -> Result<PaginatedResponse, String> {
-    db.lock().await.get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
+    db.lock()
+        .await
+        .get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
         .await
         .map_err(|e| format!("Query error: {}", e))
 }
@@ -83,20 +85,24 @@ struct VisionItem {
 
 #[tauri::command]
 pub async fn get_total_count(db: State<'_, Mutex<Database>>) -> Result<i64, String> {
-
-    db.lock().await.get_total_count()
+    db.lock()
+        .await
+        .get_total_count()
         .await
         .map_err(|e| format!("Count error: {}", e))
 }
 
 #[tauri::command]
 pub async fn clear_path_images(db: State<'_, Mutex<Database>>, path: &str) -> Result<(), String> {
-
-    db.lock().await.delete_dir(path)
+    db.lock()
+        .await
+        .delete_dir(path)
         .await
         .map_err(|e| format!("Delete directory error: {}", e))?;
 
-    db.lock().await.clear_all_images(path)
+    db.lock()
+        .await
+        .clear_all_images(path)
         .await
         .map_err(|e| format!("Clear error: {}", e))
 }
@@ -110,8 +116,9 @@ pub struct ScanProgress {
 
 #[tauri::command]
 pub async fn get_album_dirs(db: State<'_, Mutex<Database>>) -> Result<Vec<String>, String> {
-
-    db.lock().await.list_dir_settings()
+    db.lock()
+        .await
+        .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))
 }
@@ -161,7 +168,11 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
         return;
     }
 
-    let mut model = PyChild::new(&path_result.unwrap());
+    let path = path_result.unwrap();
+
+    init_model(&path);
+
+    let mut model = PyChild::new(&path);
     if let Ok(res) = model.send::<Vec<String>, String>(PyMessage {
         cmd: "vision".to_string(),
         data: increment,
@@ -181,8 +192,9 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
 
 #[tauri::command]
 pub async fn has_directories_set(db: State<'_, Mutex<Database>>) -> Result<bool, String> {
-
-    let dirs = db.lock().await
+    let dirs = db
+        .lock()
+        .await
         .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))?;

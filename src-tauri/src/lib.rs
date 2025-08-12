@@ -2,6 +2,8 @@
 
 use tauri::Manager;
 use tokio::sync::Mutex;
+use tracing::Level;
+use tracing_subscriber::EnvFilter;
 
 mod database;
 mod file;
@@ -15,7 +17,33 @@ pub fn run() {
         .setup(|app| {
             match app.path().resource_dir() {
                 Ok(resource_dir) => {
+                    #[cfg(debug_assertions)]
+                    {
+                        tracing_subscriber::fmt()
+                            .with_env_filter(EnvFilter::new("sqlx::query=trace"))
+                            .with_max_level(Level::INFO)
+                            .init();
+                    }
+
+                    #[cfg(not(debug_assertions))]
+                    {
+                        use std::path::PathBuf;
+                        use tracing_appender;
+                        
+                        let file_appender = tracing_appender::rolling::never(
+                            PathBuf::from(&resource_dir).join("resources/data"),
+                            "app.log",
+                        );
+                        let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
+                        tracing_subscriber::fmt()
+                            .with_writer(non_blocking)
+                            .with_env_filter(EnvFilter::new("sqlx::query=trace"))
+                            .with_max_level(Level::INFO)
+                            .init();
+                    }
+
                     app.manage(Mutex::new(python::PyChild::new(&resource_dir)));
+
                     let rt = tokio::runtime::Runtime::new().unwrap();
                     rt.block_on(async {
                         let db_res = database::Database::new(&resource_dir, "photos.db");
@@ -23,7 +51,6 @@ pub fn run() {
                             app.manage(Mutex::new(db));
                         }
                     });
-                    python::init_model(&resource_dir);
                 }
                 Err(_) => {
                     println!("Failed to get resource directory");

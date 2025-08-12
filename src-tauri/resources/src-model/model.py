@@ -17,13 +17,15 @@ from sentence_transformers import SentenceTransformer
 from pymilvus import CollectionSchema, DataType, FieldSchema, MilvusClient
 
 
+base_path = Path(os.getenv("PHOTO_SEARCH_PATH"))
+
+
 logging.basicConfig(
     level=logging.DEBUG,
-    filename="/Users/qmp/Desktop/photo_search/model.log",
+    filename=base_path.joinpath("data/model.log"),
     filemode="a+",
 )
 
-base_path = Path(os.getenv("PHOTO_SEARCH_PATH"))
 COLLECTION_NAME = "test_img"
 
 
@@ -104,7 +106,9 @@ def get_milvus_client():
 
 @cache
 def get_embedding_model():
-    return SentenceTransformer(str(base_path.joinpath("models/Qwen/Qwen3-Embedding-0.6B")))
+    return SentenceTransformer(
+        str(base_path.joinpath("models/Qwen/Qwen3-Embedding-0.6B"))
+    )
 
 
 def image_to_base64(path: str) -> str:
