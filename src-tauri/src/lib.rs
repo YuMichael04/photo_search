@@ -3,7 +3,6 @@
 use tauri::Manager;
 use tokio::sync::Mutex;
 
-
 mod database;
 mod file;
 mod model;
@@ -16,6 +15,14 @@ pub fn run() {
             match app.path().resource_dir() {
                 Ok(resource_dir) => {
                     app.manage(Mutex::new(python::PyChild::new(&resource_dir)));
+                    let rt = tokio::runtime::Runtime::new().unwrap();
+                    rt.block_on(async {
+                        let db_res = database::Database::new(&resource_dir, "photos.db");
+                        if let Ok(db) = db_res.await {
+                            app.manage(Mutex::new(db));
+                        }
+                    });
+                    python::init_model(&resource_dir);
                 }
                 Err(_) => {
                     println!("Failed to get resource directory");

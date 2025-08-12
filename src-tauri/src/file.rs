@@ -1,10 +1,7 @@
 use crate::database::{Database, DirSetting, PaginatedResponse};
 use crate::python::{PyChild, PyMessage};
-use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use std::{collections::HashMap, fs};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -15,37 +12,20 @@ pub struct PaginationParams {
     pub album_id: Option<String>,
 }
 
-lazy_static::lazy_static! {
-    static ref DB: Arc<Mutex<Option<Database>>> = Arc::new(Mutex::new(None));
-    static ref ALBUM_DIRS: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::new(Mutex::new(HashMap::new()));
-}
-
-async fn get_db() -> Result<Database, String> {
-    let mut db_guard = DB.lock().await;
-    if db_guard.is_none() {
-        *db_guard = Some(
-            Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-                .await
-                .map_err(|e| format!("Database connection error: {}", e))?,
-        );
-    }
-    Ok(db_guard.as_ref().unwrap().clone())
-}
-
 #[tauri::command]
-pub async fn get_images_paginated(params: PaginationParams) -> Result<PaginatedResponse, String> {
-    match get_db().await {
-        Ok(db) => db
-            .get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
-            .await
-            .map_err(|e| format!("Query error: {}", e)),
-        Err(e) => Err(e),
-    }
+pub async fn get_images_paginated(
+    db: State<'_, Mutex<Database>>,
+    params: PaginationParams,
+) -> Result<PaginatedResponse, String> {
+    db.lock().await.get_images_paginated(params.page, params.per_page, params.album_id.as_deref())
+        .await
+        .map_err(|e| format!("Query error: {}", e))
 }
 
 #[tauri::command]
 pub async fn scan_directories(app: AppHandle, directories: Vec<String>) -> Result<usize, String> {
-    let db = get_db().await?;
+    let state = app.state::<Mutex<Database>>();
+    let db = state.lock().await;
 
     let existing_dirs = db
         .list_dir_settings()
@@ -88,7 +68,7 @@ pub async fn scan_directories(app: AppHandle, directories: Vec<String>) -> Resul
     if increment.len() > 0 {
         let app_ref = app.clone();
         tokio::task::spawn(async move {
-            increment_sync(app_ref, increment).await;
+            increment_sync(app_ref.clone(), increment).await;
         });
     }
 
@@ -102,37 +82,23 @@ struct VisionItem {
 }
 
 #[tauri::command]
-pub async fn get_total_count() -> Result<i64, String> {
-    let db = get_db().await?;
+pub async fn get_total_count(db: State<'_, Mutex<Database>>) -> Result<i64, String> {
 
-    db.get_total_count()
+    db.lock().await.get_total_count()
         .await
         .map_err(|e| format!("Count error: {}", e))
 }
 
 #[tauri::command]
-pub async fn clear_path_images(path: &str) -> Result<(), String> {
-    let db = get_db().await?;
+pub async fn clear_path_images(db: State<'_, Mutex<Database>>, path: &str) -> Result<(), String> {
 
-    db.delete_dir(path)
+    db.lock().await.delete_dir(path)
         .await
         .map_err(|e| format!("Delete directory error: {}", e))?;
 
-    db.clear_all_images(path)
+    db.lock().await.clear_all_images(path)
         .await
         .map_err(|e| format!("Clear error: {}", e))
-}
-
-fn get_db_path(db: &str) -> String {
-    // 获取合适的 app 数据目录
-    let proj_dirs =
-        ProjectDirs::from("com", "yxf", "photo_search").expect("Failed to get project dirs");
-    let data_dir = proj_dirs.data_dir();
-
-    // 创建路径（如果不存在）
-    fs::create_dir_all(data_dir).expect("Create dir error");
-
-    data_dir.join(db).to_string_lossy().to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -143,10 +109,9 @@ pub struct ScanProgress {
 }
 
 #[tauri::command]
-pub async fn get_album_dirs() -> Result<Vec<String>, String> {
-    let db = get_db().await?;
+pub async fn get_album_dirs(db: State<'_, Mutex<Database>>) -> Result<Vec<String>, String> {
 
-    db.list_dir_settings()
+    db.lock().await.list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))
 }
@@ -154,9 +119,8 @@ pub async fn get_album_dirs() -> Result<Vec<String>, String> {
 // 初始化数据库
 #[tauri::command]
 pub async fn init_database(app: AppHandle) -> Result<(), String> {
-    let db = Database::new(format!("sqlite://{}", get_db_path("photos.db")).as_str())
-        .await
-        .map_err(|e| format!("Database initialization error: {}", e))?;
+    let state = app.state::<Mutex<Database>>();
+    let db = state.lock().await;
 
     let exist_dirs = db
         .list_dir_settings()
@@ -164,11 +128,14 @@ pub async fn init_database(app: AppHandle) -> Result<(), String> {
         .map_err(|e| format!("List directories error: {}", e))?;
 
     // 如果存在数据则转为后台任务扫描并录入数据库
-    let app_ref = app.clone();
     if exist_dirs.len() > 0 {
+        let app_ref = app.clone();
+        let exist_dirs_clone = exist_dirs.clone();
         tokio::task::spawn(async move {
-            if let Ok((_, increment)) = db.scan_and_store_images(exist_dirs).await {
-                increment_sync(app_ref, increment).await;
+            let state = app_ref.state::<Mutex<Database>>();
+            let db = state.lock().await;
+            if let Ok((_, increment)) = db.scan_and_store_images(exist_dirs_clone).await {
+                increment_sync(app_ref.clone(), increment).await;
             }
         });
     } else {
@@ -177,7 +144,7 @@ pub async fn init_database(app: AppHandle) -> Result<(), String> {
             .await
             .map_err(|e| format!("Scan and store images error: {}", e))?;
 
-        increment_sync(app, increment).await;
+        increment_sync(app.clone(), increment).await;
     }
 
     Ok(())
@@ -194,7 +161,7 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
         return;
     }
 
-    let mut model = PyChild::model(&path_result.unwrap());
+    let mut model = PyChild::new(&path_result.unwrap());
     if let Ok(res) = model.send::<Vec<String>, String>(PyMessage {
         cmd: "vision".to_string(),
         data: increment,
@@ -225,10 +192,9 @@ pub fn is_image_file(path: &std::path::Path) -> bool {
 }
 
 #[tauri::command]
-pub async fn has_directories_set() -> Result<bool, String> {
-    let db = get_db().await?;
+pub async fn has_directories_set(db: State<'_, Mutex<Database>>) -> Result<bool, String> {
 
-    let dirs = db
+    let dirs = db.lock().await
         .list_dir_settings()
         .await
         .map_err(|e| format!("List directories error: {}", e))?;

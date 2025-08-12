@@ -6,7 +6,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
     SqlitePool,
 };
-use std::{collections::HashMap, fs, path::Path, str::FromStr};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, str::FromStr};
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct ImageRecord {
@@ -45,8 +45,15 @@ pub struct Database {
 }
 
 impl Database {
-    pub async fn new(db_path: &str) -> Result<Self, sqlx::Error> {
-        let option = SqliteConnectOptions::from_str(db_path)?.create_if_missing(true);
+    pub async fn new(base_path: &PathBuf, name: &str) -> Result<Self, sqlx::Error> {
+        let db_dir = base_path.join(crate::python::DB_PATH);
+        // 创建路径（如果不存在）
+        if !db_dir.exists() {
+            fs::create_dir_all(&db_dir).expect("Create dir error");
+        }
+
+        let db_path = db_dir.join(name).to_string_lossy().to_string();
+        let option = SqliteConnectOptions::from_str(format!("sqlite://{}", db_path).as_str())?.create_if_missing(true);
         let pool = SqlitePoolOptions::new()
             .max_connections(5)
             .connect_with(option)
@@ -300,7 +307,6 @@ impl Database {
                 }
             }
         }
-
 
         Ok((all.len() + increment.len(), increment))
     }
