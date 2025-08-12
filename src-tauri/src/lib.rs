@@ -7,6 +7,7 @@ mod database;
 mod file;
 mod model;
 mod python;
+mod utils;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

@@ -179,18 +179,6 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
     }
 }
 
-// 工具函数
-pub fn is_image_file(path: &std::path::Path) -> bool {
-    if let Some(ext) = path.extension() {
-        match ext.to_str().unwrap_or("").to_lowercase().as_str() {
-            "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "tiff" => true,
-            _ => false,
-        }
-    } else {
-        false
-    }
-}
-
 #[tauri::command]
 pub async fn has_directories_set(db: State<'_, Mutex<Database>>) -> Result<bool, String> {
 

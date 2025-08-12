@@ -15,6 +15,7 @@ use tauri::State;
 
 use crate::python::PyChild;
 use crate::python::PyMessage;
+use crate::utils;
 
 static PY_MODEL: LazyLock<Arc<Mutex<Option<Py<PyModule>>>>> = LazyLock::new(|| {
     env::set_var(
@@ -92,18 +93,7 @@ pub async fn search(
     for item in &mut list {
         if let Ok(data) = fs::read(item.path.clone().as_str()) {
             let base64_string = general_purpose::STANDARD.encode(&data);
-            let mime_type = if item.path.ends_with(".png") {
-                "image/png"
-            } else if item.path.ends_with(".jpg") || item.path.ends_with(".jpeg") {
-                "image/jpeg"
-            } else if item.path.ends_with(".gif") {
-                "image/gif"
-            } else if item.path.ends_with(".webp") {
-                "image/webp"
-            } else {
-                "application/octet-stream"
-            }
-            .to_string();
+            let mime_type = utils::get_mime_type(&item.path);
             item.img = format!("data:{};base64,{}", mime_type, base64_string);
         }
     }

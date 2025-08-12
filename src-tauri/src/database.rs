@@ -8,6 +8,8 @@ use sqlx::{
 };
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, str::FromStr};
 
+use crate::utils;
+
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct ImageRecord {
     pub id: String,
@@ -207,18 +209,7 @@ impl Database {
         for image in path {
             if let Ok(data) = fs::read(image.clone().as_str()) {
                 let base64_string = general_purpose::STANDARD.encode(&data);
-                let mime_type = if image.ends_with(".png") {
-                    "image/png"
-                } else if image.ends_with(".jpg") || image.ends_with(".jpeg") {
-                    "image/jpeg"
-                } else if image.ends_with(".gif") {
-                    "image/gif"
-                } else if image.ends_with(".webp") {
-                    "image/webp"
-                } else {
-                    "application/octet-stream"
-                }
-                .to_string();
+                let mime_type = utils::get_mime_type(&image);
                 let data_url = format!("data:{};base64,{}", mime_type, base64_string);
                 images.push(data_url);
             }
@@ -237,7 +228,6 @@ impl Database {
         &self,
         directories: Vec<String>,
     ) -> Result<(usize, Vec<String>), sqlx::Error> {
-        use crate::file::is_image_file;
         use std::fs;
         use walkdir::WalkDir;
 
@@ -259,7 +249,7 @@ impl Database {
                         continue;
                     }
 
-                    if path.is_file() && is_image_file(path) {
+                    if path.is_file() && utils::is_image_file(path) {
                         let file_size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
 
                         let file_name = path
@@ -268,18 +258,7 @@ impl Database {
                             .unwrap_or("unknown")
                             .to_string();
 
-                        let mime_type = if path.ends_with(".png") {
-                            "image/png"
-                        } else if path.ends_with(".jpg") || path.ends_with(".jpeg") {
-                            "image/jpeg"
-                        } else if path.ends_with(".gif") {
-                            "image/gif"
-                        } else if path.ends_with(".webp") {
-                            "image/webp"
-                        } else {
-                            "application/octet-stream"
-                        }
-                        .to_string();
+                        let mime_type = utils::get_mime_type(&file_name);
 
                         if let Ok(_) = fs::exists(path) {
                             let image = ImageRecord {
