@@ -31,7 +31,7 @@ COLLECTION_NAME = "test_img"
 
 class DownloadProgress(ProgressCallback):
 
-    n: int
+    n: int = 0
 
     def __init__(self, filename: str, file_size: int):
         super().__init__(filename, file_size)
@@ -45,11 +45,7 @@ class DownloadProgress(ProgressCallback):
         )
         sys.stdout.flush()
 
-    def end(self):
-        print(
-            json.dumps({"current": self.n, "total": self.file_size, "status": "done"})
-        )
-        sys.stdout.flush()
+    def end(self): ...
 
 
 def download_model(model_id) -> str:

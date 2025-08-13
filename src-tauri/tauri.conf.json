@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Photo Search",
+  "productName": "PhotoSO",
   "version": "0.1.0",
   "identifier": "yxf",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Photo Search",
+        "title": "PhotoSO",
         "width": 1200,
         "height": 800,
         "minWidth": 800,

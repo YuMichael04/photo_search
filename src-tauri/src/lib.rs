@@ -38,8 +38,10 @@ pub fn run() {
                         tracing_subscriber::fmt()
                             .with_writer(non_blocking)
                             .with_env_filter(EnvFilter::new("sqlx::query=trace"))
+                            .with_ansi(false)
                             .with_max_level(Level::INFO)
                             .init();
+                        std::mem::forget(_guard);
                     }
 
                     app.manage(Mutex::new(python::PyChild::new(&resource_dir)));

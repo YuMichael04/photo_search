@@ -157,4 +157,9 @@ mod tests {
 
         println!("Response: {:?}", resp);
     }
+
+    #[test]
+    fn test_download() { 
+        download_model(&PathBuf::from("/Users/qmp/Desktop/photo_search/test"), EMBEDDING_MODEL);
+    }
 }

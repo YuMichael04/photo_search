@@ -97,7 +97,7 @@ export const WindowControls = ({ osType }: WindowControlsProps) => {
         {renderControlButtons()}
         <div className="flex-grow flex items-center justify-center">
           <div className="text-xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-            Photo Search
+            PhotoSO
           </div>
         </div>
       </div>
@@ -108,7 +108,7 @@ export const WindowControls = ({ osType }: WindowControlsProps) => {
     <div className="flex items-center space-x-1.5" onMouseDown={dargMove}>
       <div className="flex items-center justify-center">
         <div className="text-xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-          Photo Search
+          PhotoSO
         </div>
       </div>
     </div>
