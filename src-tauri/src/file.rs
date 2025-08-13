@@ -1,5 +1,6 @@
 use crate::database::{Database, DirSetting, PaginatedResponse};
-use crate::python::{PyChild, PyMessage, init_model};
+use crate::python::{init_model, PyChild, PyMessage};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
@@ -45,12 +46,12 @@ pub async fn scan_directories(app: AppHandle, directories: Vec<String>) -> Resul
     }
 
     for dir in &directories {
-        let mut insert = false;
+        let mut insert = true;
         for exist in &existing_dirs {
             if exist.contains(dir) {
+                insert = false;
                 break;
             }
-            insert = true;
         }
         if insert {
             db.insert_dir(DirSetting {
@@ -180,13 +181,11 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
         let data: Vec<VisionItem> = serde_json::from_str(&res).unwrap();
         let state_ref = app.state::<Mutex<PyChild>>();
         let mut milvus = state_ref.lock().await;
-        let res: String = milvus
+        let _: Result<String> = milvus
             .send(PyMessage {
                 cmd: String::from("save"),
                 data: data,
-            })
-            .unwrap();
-        println!("save done, response: {:?}", res);
+            });
     }
 }
 

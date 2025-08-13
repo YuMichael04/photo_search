@@ -58,6 +58,7 @@ impl PyChild {
 
             let mut response = String::new();
             reader.read_line(&mut response).unwrap();
+            tracing::info!("PyChild send response: {:?}", &response);
             let resp: T = serde_json::from_str(&response)?;
             return Ok(resp);
         }
@@ -69,7 +70,6 @@ impl PyChild {
     where
         T: serde::Serialize + std::fmt::Debug,
     {
-
         if let Some(stdin) = self.child.stdin.as_mut() {
             tracing::info!("PyChild send_with_reader req: {:?}", param);
             let msg = serde_json::to_string(&param).unwrap() + "\n";
@@ -116,7 +116,7 @@ fn download_model(path: &PathBuf, model_id: &str) {
                     if resp.status == "done" {
                         break;
                     }
-                },
+                }
                 core::result::Result::Err(err) => {
                     tracing::error!("download_model error: {:?}", err);
                 }
@@ -168,7 +168,39 @@ mod tests {
     }
 
     #[test]
-    fn test_download() { 
-        download_model(&PathBuf::from("/Users/qmp/Desktop/photo_search/src-tauri/target/debug"), EMBEDDING_MODEL);
+    fn test_download() {
+        download_model(
+            &PathBuf::from("/Users/qmp/Desktop/photo_search/src-tauri/target/debug"),
+            EMBEDDING_MODEL,
+        );
+    }
+
+    #[derive(Debug, Serialize, Deserialize)]
+    struct VisionItem {
+        pub path: String,
+        pub content: String,
+    }
+
+    #[test]
+    fn test_vision() {
+        let path = PathBuf::from("/Applications/PhotoSO.app/Contents/Resources");
+        let mut model = PyChild::new(&path);
+        let resp = model.send::<Vec<String>, Vec<VisionItem>>(PyMessage {
+            cmd: "vision".to_string(),
+            data: vec![
+                "/Users/qmp/Downloads/photo/test/IMG_0029.JPG".to_string(),
+                // "/Users/qmp/Downloads/photo/test/IMG_0407.PNG".to_string(),
+                // "/Users/qmp/Downloads/photo/test/913af7f2e39f90122e29a46105eb9cb5.png".to_string(),
+            ],
+        });
+
+        if let core::result::Result::Ok(data) = resp {
+            let res: Result<String> = model
+                .send(PyMessage {
+                    cmd: String::from("save"),
+                    data: data,
+                });
+            tracing::info!("save done, response: {:?}", res);
+        }
     }
 }

@@ -92,6 +92,8 @@ def vision(image: list[str]) -> list[VisionResult]:
             content = output.text
         data.append(VisionResult(path=path, content=content))
 
+        logging.info(f"Vision Recgnize image: {path}")
+
     return data
 
 
@@ -154,12 +156,14 @@ class ImageVectorItem:
 def save_vector(param: list[ImageVectorItem]):
     init_vector()
 
+    load_model.cache_clear()
+
     get_milvus_client().insert(
         collection_name=COLLECTION_NAME,
         data=[
             {
                 "path": item.path,
-                "vector": get_embedding_model().encode([item.content]).tolist(),
+                "vector": get_embedding_model().encode([item.content]).tolist()[0],
                 "content": item.content,
             }
             for item in param
@@ -187,7 +191,7 @@ def init_vector():
         collection_name=COLLECTION_NAME,
         schema=CollectionSchema(
             [
-                FieldSchema("id", DataType().INT64, is_primary=True, auto_id=True),
+                FieldSchema("id", DataType.INT64, is_primary=True, auto_id=True),
                 FieldSchema("vector", DataType.FLOAT_VECTOR, dim=1024),
                 FieldSchema("path", DataType.VARCHAR, max_length=500),
                 FieldSchema("content", DataType.VARCHAR, max_length=1000),
@@ -206,79 +210,52 @@ def main():
         if os.getppid() == 1:
             break
 
+        output = None
         try:
             msg: dict = json.loads(line.strip())
             logging.info(f"Received message: {msg}")
-        except json.JSONDecodeError:
-            print(json.dumps({"error": "Invalid JSON"}))
-            sys.stdout.flush()
-            continue
 
-        cmd = msg.get("cmd")
+            cmd = msg.get("cmd")
+            match cmd:
 
-        if cmd == "exit":
-            print(json.dumps({"cmd": "bye"}))
-            sys.stdout.flush()
-            sys.exit(0)
+                case "vision":
+                    result = vision(msg.get("data"))
+                    output = [doc.model_dump() for doc in result]
 
-        elif cmd == "vision":
-            try:
-                result = vision(msg.get("data"))
-                output = [doc.model_dump() for doc in result]
-                print(json.dumps(output))
-            except Exception as e:
-                print(json.dumps({"error": str(e)}))
-            sys.stdout.flush()
+                case "download":
+                    model_dir = download_model(msg.get("data"))
+                    output = {
+                        "model_dir": model_dir,
+                        "status": "done",
+                        "message": "Download completed",
+                    }
 
-        elif cmd == "download":
-            try:
-                model_dir = download_model(msg.get("data"))
-                logging.info(f"download_model: {model_dir}")
-                print(
-                    json.dumps(
-                        {
-                            "model_dir": model_dir,
-                            "status": "done",
-                            "message": "Download completed",
-                        }
+                case "search":
+                    result = search(msg.get("data"))
+                    output = [doc.model_dump() for doc in result]
+
+                case "save":
+                    save_vector(
+                        TypeAdapter(list[ImageVectorItem]).validate_python(
+                            msg.get("data")
+                        )
                     )
-                )
-            except Exception as e:
-                print(json.dumps({"error": str(e)}))
-            sys.stdout.flush()
+                    output = {"cmd": cmd}
 
-        elif cmd == "search":
-            try:
-                result = search(msg.get("data"))
-                output = [doc.model_dump() for doc in result]
-                print(json.dumps(output))
-                logging.info(f"search: {output}")
-            except Exception as e:
-                print(json.dumps({"error": str(e)}))
-                logging.error(f"search error: {e}, traceback: {e.__traceback__}")
-            sys.stdout.flush()
+                case "delete":
+                    delete_vector(msg.get("data"))
+                    output = {"cmd": cmd}
 
-        elif cmd == "save":
-            try:
-                save_vector(
-                    TypeAdapter(list[ImageVectorItem]).validate_python(msg.get("data"))
-                )
-                print(json.dumps({"cmd": cmd}))
-            except Exception as e:
-                print(json.dumps({"error": str(e)}))
-            sys.stdout.flush()
+                case _:
+                    output = {"error": "Unknown command"}
 
-        elif cmd == "delete":
-            try:
-                delete_vector(msg.get("data"))
-                print(json.dumps({"cmd": cmd}))
-            except Exception as e:
-                print(json.dumps({"error": str(e)}))
-            sys.stdout.flush()
+        except Exception as e:
+            output = {"error": e, "traceback": e.__traceback__}
 
-        else:
-            print(json.dumps({"error": "Unknown command"}))
+        finally:
+            print(json.dumps(output))
             sys.stdout.flush()
+            logging.info(f"Output message: {output}")
 
 
 if __name__ == "__main__":
