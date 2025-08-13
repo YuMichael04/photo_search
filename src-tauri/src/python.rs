@@ -85,7 +85,9 @@ impl PyChild {
 #[derive(Debug, Serialize, Deserialize)]
 struct DownloadModelResponse {
     status: String,
-    message: String,
+    message: Option<String>,
+    current: Option<usize>,
+    total: Option<usize>,
 }
 
 fn download_model(path: &PathBuf, model_id: &str) {
@@ -107,10 +109,17 @@ fn download_model(path: &PathBuf, model_id: &str) {
                 tracing::info!("download_model output: {:?}", response);
                 continue;
             }
-            let resp: DownloadModelResponse = serde_json::from_str(&response).unwrap();
-            tracing::info!("download_model response: {:?}", resp);
-            if resp.status == "done" {
-                break;
+            let resp_result = serde_json::from_str::<DownloadModelResponse>(&response);
+            match resp_result {
+                core::result::Result::Ok(resp) => {
+                    tracing::info!("download_model response: {:?}", resp);
+                    if resp.status == "done" {
+                        break;
+                    }
+                },
+                core::result::Result::Err(err) => {
+                    tracing::error!("download_model error: {:?}", err);
+                }
             }
         }
     }
@@ -160,6 +169,6 @@ mod tests {
 
     #[test]
     fn test_download() { 
-        download_model(&PathBuf::from("/Users/qmp/Desktop/photo_search/test"), EMBEDDING_MODEL);
+        download_model(&PathBuf::from("/Users/qmp/Desktop/photo_search/src-tauri/target/debug"), EMBEDDING_MODEL);
     }
 }
