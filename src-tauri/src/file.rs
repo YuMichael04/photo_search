@@ -174,14 +174,11 @@ async fn increment_sync(app: AppHandle, increment: Vec<String>) {
     init_model(&path);
 
     let mut model = PyChild::new(&path);
-    if let Ok(res) = model.send::<Vec<String>, String>(PyMessage {
+    if let Ok(data) = model.send::<Vec<String>, Vec<VisionItem>>(PyMessage {
         cmd: "vision".to_string(),
         data: increment,
     }) {
-        let data: Vec<VisionItem> = serde_json::from_str(&res).unwrap();
-        let state_ref = app.state::<Mutex<PyChild>>();
-        let mut milvus = state_ref.lock().await;
-        let _: Result<String> = milvus
+        let _: Result<String> = model
             .send(PyMessage {
                 cmd: String::from("save"),
                 data: data,
