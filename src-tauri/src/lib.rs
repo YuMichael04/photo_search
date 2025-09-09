@@ -7,6 +7,7 @@ use tracing_subscriber::EnvFilter;
 
 mod database;
 mod file;
+mod i18n;
 mod model;
 mod python;
 mod utils;
@@ -73,6 +74,9 @@ pub fn run() {
             file::init_database,
             file::has_directories_set,
             model::search,
+            i18n::get_language_resource,
+            i18n::save_language_preference,
+            i18n::get_language_preference,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

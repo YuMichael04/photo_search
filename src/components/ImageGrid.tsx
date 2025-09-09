@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 interface ImageGridProps {
   images: string[];
   loading?: boolean;
@@ -7,12 +9,13 @@ interface ImageGridProps {
 }
 
 export const ImageGrid = ({ images, loading, hasMore, isInitialLoad, loaderRef }: ImageGridProps) => {
+  const { t } = useTranslation();
   if (isInitialLoad && loading) {
     return (
       <div className="flex-1 flex items-center justify-center" style={{ height: 'calc(100vh - 64px)' }}>
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-base-content/60">正在加载图片...</p>
+          <p className="text-base-content/60">{t('app.loading')}</p>
         </div>
       </div>
     );
@@ -26,8 +29,8 @@ export const ImageGrid = ({ images, loading, hasMore, isInitialLoad, loaderRef }
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
               d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
-          <p className="text-base-content/60 mb-2">暂无图片</p>
-          <p className="text-sm text-base-content/40">请添加相册目录并扫描图片</p>
+          <p className="text-base-content/60 mb-2">{t('app.noImages')}</p>
+          <p className="text-sm text-base-content/40">{t('app.addAlbumTip')}</p>
         </div>
       </div>
     );
@@ -43,7 +46,7 @@ export const ImageGrid = ({ images, loading, hasMore, isInitialLoad, loaderRef }
                 <img
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                   src={path}
-                  alt={`图片 ${index + 1}`}
+                  alt={`${t('app.title')} ${index + 1}`}
                   loading="lazy"
                   onError={(e) => {
                     const target = e.target as HTMLImageElement;
@@ -61,7 +64,7 @@ export const ImageGrid = ({ images, loading, hasMore, isInitialLoad, loaderRef }
           {loading && (
             <div className="flex items-center space-x-2">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-              <span className="text-sm text-base-content/60">加载更多图片...</span>
+              <span className="text-sm text-base-content/60">{t('app.loadingMore')}</span>
             </div>
           )}
         </div>

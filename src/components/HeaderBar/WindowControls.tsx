@@ -1,10 +1,12 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useTranslation } from 'react-i18next';
 
 interface WindowControlsProps {
   osType: 'windows' | 'macos' | 'linux';
 }
 
 export const WindowControls = ({ osType }: WindowControlsProps) => {
+  const { t } = useTranslation();
   const currentWindow = getCurrentWindow();
   const minimize = () => currentWindow?.minimize();
   const maximize = () => currentWindow?.toggleMaximize();
@@ -19,7 +21,7 @@ export const WindowControls = ({ osType }: WindowControlsProps) => {
   const controlButtons = [
     {
       action: close,
-      title: "关闭",
+      title: t('windowControls.close'),
       macos: {
         className: "w-3 h-3 rounded-full bg-red-500 hover:bg-red-600 transition-colors duration-150 flex items-center justify-center",
         iconClassName: "w-2 h-2 text-white opacity-0 hover:opacity-100 transition-opacity",
@@ -33,7 +35,7 @@ export const WindowControls = ({ osType }: WindowControlsProps) => {
     },
     {
       action: minimize,
-      title: "最小化",
+      title: t('windowControls.minimize'),
       macos: {
         className: "w-3 h-3 rounded-full bg-yellow-500 hover:bg-yellow-600 transition-colors duration-150 flex items-center justify-center",
         iconClassName: "w-2 h-2 text-gray-800 opacity-0 hover:opacity-100 transition-opacity",
@@ -47,7 +49,7 @@ export const WindowControls = ({ osType }: WindowControlsProps) => {
     },
     {
       action: maximize,
-      title: "最大化",
+      title: t('windowControls.maximize'),
       macos: {
         className: "w-3 h-3 rounded-full bg-green-500 hover:bg-green-600 transition-colors duration-150 flex items-center justify-center",
         iconClassName: "w-2 h-2 text-gray-800 opacity-0 hover:opacity-100 transition-opacity",

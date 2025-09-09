@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface SettingsMenuProps {
   totalImages: number;
@@ -8,6 +9,7 @@ interface SettingsMenuProps {
 
 export const SettingsMenu = ({ totalImages, onRefresh, onOpenAlbumDirDialog }: SettingsMenuProps) => {
   const [settingsDropdownOpen, setSettingsDropdownOpen] = useState(false);
+  const { t } = useTranslation();
 
   return (
     <div className="relative mr-2">
@@ -23,7 +25,7 @@ export const SettingsMenu = ({ totalImages, onRefresh, onOpenAlbumDirDialog }: S
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
             d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
-        <span className="text-xs">设置</span>
+        <span className="text-xs">{t('header.settings')}</span>
       </button>
 
       {settingsDropdownOpen && (
@@ -47,7 +49,7 @@ export const SettingsMenu = ({ totalImages, onRefresh, onOpenAlbumDirDialog }: S
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
                       d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                   </svg>
-                  <span>相册目录 ({totalImages})</span>
+                  <span>{t('settings.albumDir')} ({totalImages})</span>
                 </div>
               </button>
               <button
@@ -61,7 +63,7 @@ export const SettingsMenu = ({ totalImages, onRefresh, onOpenAlbumDirDialog }: S
                   <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                   </svg>
-                  <span>刷新图片</span>
+                  <span>{t('settings.refreshImages')}</span>
                 </div>
               </button>
               <button
@@ -73,7 +75,7 @@ export const SettingsMenu = ({ totalImages, onRefresh, onOpenAlbumDirDialog }: S
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
                       d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
                   </svg>
-                  <span>模型配置</span>
+                  <span>{t('settings.modelConfig')}</span>
                 </div>
               </button>
             </div>

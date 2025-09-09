@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { platform } from '@tauri-apps/plugin-os';
 import { open } from '@tauri-apps/plugin-dialog';
+import { useTranslation } from 'react-i18next';
 import { WindowControls } from './HeaderBar/WindowControls';
 import { ThemeSwitcher } from './HeaderBar/ThemeSwitcher';
 import { SettingsMenu } from './HeaderBar/SettingsMenu';
 import { AlbumDirDialog } from './HeaderBar/AlbumDirDialog';
+import { LanguageSwitcher } from './HeaderBar/LanguageSwitcher';
 import { useImageApi } from '../hooks/useImageApi';
 import { useAppContext } from '../context/AppContext';
 
@@ -31,9 +33,24 @@ export const HeaderBar = ({
   const [albumDirs, setAlbumDirs] = useState<string[]>([]);
   const [osType] = useState<'windows' | 'macos' | 'linux'>(platform() as 'windows' | 'macos' | 'linux');
   const [currentTheme, setCurrentTheme] = useState('dark');
+  const [currentLanguage, setCurrentLanguage] = useState(localStorage.getItem('i18nextLng') || 'zh');
 
   const { getDirSettings, clearPathImages } = useImageApi();
   const { refreshImages } = useAppContext();
+  const { t, i18n } = useTranslation();
+  
+  // 监听语言变化
+  useEffect(() => {
+    const handleLanguageChanged = () => {
+      setCurrentLanguage(i18n.language);
+    };
+    
+    i18n.on('languageChanged', handleLanguageChanged);
+    
+    return () => {
+      i18n.off('languageChanged', handleLanguageChanged);
+    };
+  }, [i18n]);
 
   // 加载和保存相册目录
   useEffect(() => {
@@ -60,7 +77,7 @@ export const HeaderBar = ({
       const selected = await open({
         directory: true,
         multiple: true,
-        title: '选择相册目录',
+        title: t('albumDir.selectDirTitle'),
       });
 
       if (selected) {
@@ -70,7 +87,7 @@ export const HeaderBar = ({
         onScanDirectories(uniqueDirs);
       }
     } catch (error) {
-      console.error('选择目录失败:', error);
+      console.error(t('errors.selectDirFailed'), error);
     }
   };
 
@@ -81,7 +98,7 @@ export const HeaderBar = ({
       await clearPathImages(dirToRemove);
       await refreshImages();
     } catch (error) {
-      console.error('删除目录失败:', error);
+      console.error(t('errors.deleteDirFailed'), error);
       // 如果删除失败，恢复原来的目录列表
       const savedDirs = localStorage.getItem('albumDirs');
       if (savedDirs) {
@@ -118,7 +135,7 @@ export const HeaderBar = ({
                 className="w-full px-4 py-2 pr-12 rounded-lg border border-base-300 bg-base-100 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-sm"
                 value={searchValue}
                 onChange={(e) => onSearchChange(e.currentTarget.value)}
-                placeholder="搜索图片..."
+                placeholder={t('header.searchPlaceholder')}
               />
               <button
                 type="submit"
@@ -139,6 +156,9 @@ export const HeaderBar = ({
 
         {/* 右侧区域：主题切换、设置和Windows窗口控制 */}
         <div className="flex items-center space-x-1" style={{ minWidth: '120px' }}>
+          {/* 语言切换 */}
+          <LanguageSwitcher currentLanguage={currentLanguage} />
+          
           {/* 主题切换 */}
           <ThemeSwitcher currentTheme={currentTheme} onThemeChange={changeTheme} />
 

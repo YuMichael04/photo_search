@@ -1,0 +1,43 @@
+{
+  "app": {
+    "title": "PhotoSO",
+    "loading": "正在加载图片...",
+    "noImages": "暂无图片",
+    "addAlbumTip": "请添加相册目录并扫描图片",
+    "loadingMore": "加载更多图片..."
+  },
+  "header": {
+    "searchPlaceholder": "搜索图片...",
+    "settings": "设置"
+  },
+  "albumDir": {
+    "title": "相册目录管理",
+    "noDir": "暂无目录，请添加相册目录",
+    "addDir": "添加目录",
+    "close": "关闭",
+    "delete": "删除",
+    "selectDirTitle": "选择相册目录"
+  },
+  "settings": {
+    "albumDir": "相册目录",
+    "refreshImages": "刷新图片",
+    "modelConfig": "模型配置"
+  },
+  "notification": {
+    "success": "操作成功",
+    "failure": "操作失败"
+  },
+  "windowControls": {
+    "close": "关闭",
+    "minimize": "最小化",
+    "maximize": "最大化"
+  },
+  "errors": {
+    "selectDirFailed": "选择目录失败",
+    "deleteDirFailed": "删除目录失败"
+  },
+  "language": {
+    "name": "中文",
+    "switch": "切换语言"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "app": {
+    "title": "PhotoSO",
+    "loading": "Loading images...",
+    "noImages": "No images",
+    "addAlbumTip": "Please add album directories and scan images",
+    "loadingMore": "Loading more images..."
+  },
+  "header": {
+    "searchPlaceholder": "Search images...",
+    "settings": "Settings"
+  },
+  "albumDir": {
+    "title": "Album Directory Management",
+    "noDir": "No directories, please add album directories",
+    "addDir": "Add Directory",
+    "close": "Close",
+    "delete": "Delete",
+    "selectDirTitle": "Select Album Directory"
+  },
+  "settings": {
+    "albumDir": "Directory",
+    "refreshImages": "Refresh",
+    "modelConfig": "Model Configuration"
+  },
+  "notification": {
+    "success": "Successful",
+    "failure": "Failed"
+  },
+  "windowControls": {
+    "close": "Close",
+    "minimize": "Minimize",
+    "maximize": "Maximize"
+  },
+  "errors": {
+    "selectDirFailed": "Failed to select directory",
+    "deleteDirFailed": "Failed to delete directory"
+  },
+  "language": {
+    "name": "English",
+    "switch": "Switch Language"
+  }
+}

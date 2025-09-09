@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 interface NotificationProps {
   show: boolean;
   message: string;
@@ -5,6 +7,7 @@ interface NotificationProps {
 }
 
 export const Notification = ({ show, message, onClose }: NotificationProps) => {
+  const { t } = useTranslation();
   return (
     <div
       className={`fixed top-16 right-4 z-50 transition-all duration-300 ease-out transform ${
@@ -30,7 +33,7 @@ export const Notification = ({ show, message, onClose }: NotificationProps) => {
             </div>
             <div className="flex-1">
               <p className="text-sm font-medium text-base-content">
-                {message.includes('失败') ? '操作失败' : '操作成功'}
+                {message.includes('失败') ? t('notification.failure') : t('notification.success')}
               </p>
               <p className="text-xs text-base-content/70 mt-0.5">{message}</p>
             </div>
